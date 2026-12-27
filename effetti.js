@@ -23,6 +23,69 @@ export function pew(audio, uscita, vol = 0.5) {
   g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(vol * 2.2, t + 0.018); g.gain.setValueAtTime(vol * 2.2, t + 0.1); g.gain.exponentialRampToValueAtTime(0.001, t + 0.34); somma.connect(g).connect(uscita); o.start(t); o.stop(t + 0.36);
   soffio(audio, uscita, 0.03, vol * 0.8, 1400, 700);
 }
+// --- suoni costruiti campione per campione: "sr" sono i campioni al secondo
+const amb = (a, b) => a + Math.random() * (b - a);
+// Il tubare: una nota grave quasi pura, la gola che vibra una ventina di volte al secondo e un filo di fiato. "cuu, cu-RRRuu, cuu"
+export function tubare(sr) {
+  const passo = amb(0.88, 1.14), tono = amb(0.9, 1.12), sillabe = [[0, 0.3, 262, 318, 285, 0, 0.6], [0.37, 0.74, 290, 405, 300, 0.85, 1], [1.19, 0.36, 330, 345, 262, 0.15, 0.75]], d = new Float32Array(Math.ceil(sr * 1.75 * passo)); let fiato = 0, fiato2 = 0;
+  for (const [t0, dur, f0, f1, f2, vibra, forte] of sillabe) {
+    const da = Math.floor(t0 * passo * sr), n = Math.floor(dur * passo * sr), gola = amb(21, 26); let fase = 0, giro = 0, trema = 0;
+    for (let i = 0; i < n && da + i < d.length; i++) {
+      const x = i / n, t = i / sr; trema += (Math.random() * 2 - 1 - trema) * 0.002; const f = (x < 0.45 ? f0 + (f1 - f0) * Math.sin(x / 0.45 * Math.PI / 2) : f1 + (f2 - f1) * (1 - Math.cos((x - 0.45) / 0.55 * Math.PI / 2))) * tono * (1 + trema * 0.25);
+      giro += gola * (1 + 0.15 * x) / sr; const rulla = vibra * Math.min(1, x * 9) * Math.max(0, 1 - Math.max(0, x - 0.55) / 0.2), battito = 1 - rulla * (0.5 + 0.5 * Math.cos(giro * 6.2832)); fase += f * (1 + 0.025 * rulla * Math.sin(giro * 6.2832)) / sr * 6.2832;
+      const env = Math.min(1, t / 0.045) * Math.min(1, (1 - x) * dur / 0.09) * forte * battito, r = Math.random() * 2 - 1; fiato += (r - fiato) * 0.09; fiato2 += (fiato - fiato2) * 0.02;
+      d[da + i] += env * (Math.sin(fase) + 0.2 * Math.sin(fase * 2 + 0.6) + 0.09 * Math.sin(fase * 3 + 1.1) + 0.03 * Math.sin(fase * 4) + (fiato - fiato2) * 0.32) * 0.62;
+    }
+  }
+  return d;
+}
+// ali che battono: soffi corti e cupi, sempre più radi
+export function ali(sr, colpi = 7) {
+  const d = new Float32Array(Math.ceil(sr * (colpi * 0.12 + 0.2))); let t = 0; for (let c = 0; c < colpi; c++) { const da = Math.floor(t * sr), n = Math.floor(sr * 0.085), a = (1 - c / colpi * 0.6) * amb(0.7, 1); let b = 0, b2 = 0; for (let i = 0; i < n && da + i < d.length; i++) { const x = i / n; b += (Math.random() * 2 - 1 - b) * (0.16 - 0.1 * x); b2 += (b - b2) * 0.015; d[da + i] += (b - b2) * a * Math.sin(Math.PI * Math.sqrt(x)) ** 1.5 * 1.5; } t += 0.1 + c * 0.006; } return d;
+}
+// Il guano: lo schizzo bagnato dell'impatto, poi il liquido denso che cola tra bollicine che salgono di tono e risucchi
+export function guano(sr, dura = 3) {
+  const d = new Float32Array(Math.ceil(sr * dura)), N = d.length; let b = 0, fondo = 0;
+  for (let i = 0; i < sr * 0.22; i++) { const t = i / sr, k = 0.42 * Math.exp(-t * 16) + 0.025; b += (Math.random() * 2 - 1 - b) * k; d[i] += b * Math.exp(-t * 19) * Math.min(1, t / 0.002) * 1.5 + Math.sin(6.2832 * (150 * t - 210 * t * t)) * Math.exp(-t * 24) * 0.8; }
+  const bolla = (t0, f, lunga, vol) => { const da = Math.floor(t0 * sr), n = Math.floor(lunga * sr * 5), su = amb(0.5, 1.6); let fase = 0; for (let i = 0; i < n && da + i < N; i++) { const t = i / sr; fase += f * (1 + su * t / (lunga * 3)) / sr * 6.2832; d[da + i] += Math.sin(fase) * Math.exp(-t / lunga) * Math.min(1, t / 0.0025) * vol; } };
+  for (let i = 0; i < 9; i++) bolla(amb(0.02, 0.2), amb(260, 900), amb(0.012, 0.03), amb(0.12, 0.35)); // goccioline dello schizzo
+  for (let t = 0.24; t < dura - 0.25;) { const k = 1 - t / dura; const n = Math.random() < 0.4 ? 3 : 1, f = amb(170, 520); for (let i = 0; i < n; i++) bolla(t + i * amb(0.03, 0.06), f * (1 + i * 0.22), amb(0.022, 0.06), amb(0.16, 0.42) * (0.35 + 0.65 * k)); t += amb(0.05, 0.17) / (0.3 + 0.7 * k); }
+  // la massa viscosa: rumore filtrato attorno a una nota che si muove, a ondate irregolari
+  let y1 = 0, y2 = 0, onda = 0, meta = 0.5, c = 420, cm = 420; for (let i = Math.floor(sr * 0.06); i < N; i++) { const t = i / sr; if (i % 1800 === 0) { meta = Math.random() ** 2; cm = amb(260, 760); } onda += (meta - onda) * 0.0011; c += (cm - c) * 0.0006; const r = 0.985, y = (Math.random() * 2 - 1) * 0.0065 + 2 * r * Math.cos(6.2832 * c / sr) * y1 - r * r * y2; y2 = y1; y1 = y; d[i] += y * onda * 0.9 * Math.min(1, (dura - t) / 0.7) * (1 - 0.55 * t / dura); }
+  for (let i = 0; i < N; i++) d[i] = Math.tanh(d[i] * 1.1) * 0.85; return d;
+}
+const tenuti = new Map(); // tre versioni di ogni suono, preparate la prima volta che servono
+export function suonaDati(audio, uscita, nome, crea, vol = 1, quando = 0) {
+  if (audio?.state !== "running") return; const v = tenuti.get(nome) ?? []; tenuti.set(nome, v); let b = v[Math.floor(Math.random() * 3)]; if (!b) { const d = crea(audio.sampleRate); b = audio.createBuffer(1, d.length, audio.sampleRate); b.copyToChannel(d, 0); v.push(b); }
+  const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g).connect(uscita); s.start(audio.currentTime + quando);
+}
+export const verso = (audio, uscita, quanti = 3, vol = 0.55) => { suonaDati(audio, uscita, "ali", ali, vol * 0.8); for (let i = 0; i < Math.min(3, quanti); i++) suonaDati(audio, uscita, "tubare", tubare, vol * (1 - i * 0.22), 0.25 + i * amb(0.55, 0.9)); };
+// I suoni registrati: si scaricano subito, si preparano al primo uso. Se un file manca si sente quello costruito qui sopra
+const REG = Object.fromEntries(["guano-schizzo", "guano-cola", "pistola-1", "pistola-2", "pistola-3", "pistola-4", "fulmine", "ladro-colori", "ladro-tutto", "piccione-1", "piccione-2", "piccione-3", "ali"].map((n) => [n, { file: fetch(new URL(n + ".mp3" + new URL(import.meta.url).search, import.meta.url)).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null) }]));
+async function registrato(audio, uscita, nome, { vol = 1, quando = 0, tono = 1, riserva, viva = () => true } = {}) {
+  if (audio?.state !== "running") return; const r = REG[nome], t = audio.currentTime + quando; r.pronto ??= r.file.then((x) => x && audio.decodeAudioData(x)).catch(() => null); const b = await r.pronto; if (!viva()) return; if (!b) return riserva?.();
+  const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = b; s.playbackRate.value = tono; g.gain.value = vol; s.connect(g).connect(uscita); s.start(Math.max(t, audio.currentTime)); return { ferma: () => { try { g.gain.setTargetAtTime(0, audio.currentTime, 0.06); s.stop(audio.currentTime + 0.4); } catch {} } };
+}
+// lo sparo: uno dei quattro a caso, mai lo stesso due volte di fila. Restituisce quale, così TV e visore fanno sentire lo stesso
+let ultimoSparo = 0;
+export function spari(audio, uscita, vol = 1, quale) { let n = quale | 0; if (n < 1 || n > 4) { do n = 1 + Math.floor(Math.random() * 4); while (n === ultimoSparo); } ultimoSparo = n; registrato(audio, uscita, "pistola-" + n, { vol, riserva: () => pew(audio, uscita, 0.5) }); return n; }
+export const saetta = (audio, uscita, vol = 1) => registrato(audio, uscita, "fulmine", { vol, riserva: () => tuono(audio, uscita) });
+export const ladro = (audio, uscita, tutto, riserva) => registrato(audio, uscita, tutto ? "ladro-tutto" : "ladro-colori", { riserva });
+// un piccione che tuba: uno dei tre versi a caso, mai lo stesso due volte di fila; restituisce quale
+let ultimoVerso = 0;
+export function tuba(audio, uscita, vol = 1, quale, quando = 0) { let n = quale | 0; if (n < 1 || n > 3) { do n = 1 + Math.floor(Math.random() * 3); while (n === ultimoVerso); } ultimoVerso = n; registrato(audio, uscita, "piccione-" + n, { vol, quando, tono: amb(0.95, 1.07), riserva: () => verso(audio, uscita, 1) }); return n; }
+// le ali di un piccione in volo: va richiamata di continuo, più è vicino più si sente; quando non la si richiama più si spegne da sola
+const ALI = new Map();
+export function frulla(audio, uscita, i, vol) {
+  if (audio?.state !== "running") return; const r = REG.ali; r.pronto ??= r.file.then((x) => x && audio.decodeAudioData(x)).then((b) => r.buf = b).catch(() => null); if (!r.buf) return;
+  const t = audio.currentTime; let a = ALI.get(i);
+  if (!a) { const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = r.buf; s.loop = true; s.playbackRate.value = amb(1, 1.3); g.gain.value = 0; s.connect(g).connect(uscita); s.start(t, Math.random() * r.buf.duration); a = { s, g }; ALI.set(i, a); s.onended = () => ALI.get(i) === a && ALI.delete(i); }
+  a.g.gain.cancelScheduledValues(t); a.g.gain.setTargetAtTime(vol, t, 0.08); a.g.gain.setTargetAtTime(0, t + 0.3, 0.07); a.s.stop(t + 0.8);
+}
+// lo schizzo di quando il guano colpisce; ogni volta il tono cambia un filo
+export const schizzo = (audio, uscita, vol = 1) => registrato(audio, uscita, "guano-schizzo", { vol, tono: amb(0.92, 1.08), riserva: () => suonaDati(audio, uscita, "guano", (sr) => guano(sr, 2), 0.6) });
+// il guano in faccia: schizzo e poi la colata, che si interrompe quando ci si è puliti
+export function sporca(audio, uscita, vol = 1) { schizzo(audio, uscita, vol); let viva = true; const c = registrato(audio, uscita, "guano-cola", { vol: vol * 0.85, quando: 0.28, viva: () => viva }); return { ferma: () => { viva = false; c.then((x) => x?.ferma()); } }; }
 export function soffio(audio, uscita, dura, vol, f0, f1, quando = 0, tipo = "bandpass") {
   if (audio?.state !== "running") return; const t = audio.currentTime + quando, b = audio.createBuffer(1, Math.ceil(audio.sampleRate * dura), audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const n = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); n.buffer = b; f.type = tipo; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dura); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dura); n.connect(f).connect(g).connect(uscita); n.start(t);

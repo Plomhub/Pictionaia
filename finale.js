@@ -9,7 +9,9 @@ const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", 
 const virgola = (n) => String(n).replace(".", ","), elenco = (v) => v.length < 2 ? v.join("") : v.slice(0, -1).join(", ") + " e " + v.at(-1);
 const caso = (a, b) => a + Math.random() * (b - a), uno = (v) => v[Math.floor(Math.random() * v.length)], dolce = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 const SCINTILLE = 7000, CORIANDOLI = 420, ALTO = 10 * Math.tan(20 * Math.PI / 180); // metà altezza dello schermo alla profondità dei disegni
-const MACCHIA = `<svg viewBox="0 0 200 150" aria-hidden="true"><path d="M22 40Q14 14 46 20 62 2 92 14 120-2 142 16 182 10 180 42 190 62 168 66L167 92Q166 106 159 92L156 68 134 70 132 124Q128 144 122 124L119 72 96 74 93 98Q88 110 84 98L82 72 58 72 56 110Q51 126 46 110L43 68Q12 66 22 40Z" fill="#e6e3cf"/><path d="M40 38Q60 26 78 40 98 26 118 40 142 28 158 44 140 58 116 52 92 62 72 54 48 58 40 38Z" fill="#b4b282"/><path d="M60 40q14-6 22 4-10 8-22-4zM112 44q12-8 24 0-10 9-24 0z" fill="#6f6c3e"/><path d="M52 27q14-8 28-4M124 24q14-4 26 2" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>`;
+// la macchia nasce piccola dove cade la goccia, si allarga e poi i rivoli scendono piano, ognuno con la sua velocità
+const macchia = () => { const riv = [[-34, 11], [-14, 15], [6, 10], [22, 14], [38, 9]].map(([x, w]) => { const l = caso(38, 105), d = caso(0.15, 0.7), t = caso(1.6, 3.4); return `<path d="M${100 + x + caso(-3, 3)} 46q${caso(-4, 4)} ${l / 2} 0 ${l}" pathLength="1" stroke-width="${w}" style="--d:${d}s;--t:${t}s"/>`; }).join("");
+  return `<svg viewBox="0 0 200 190" aria-hidden="true"><g class="rivoli" fill="none" stroke="#dcd9c0" stroke-linecap="round">${riv}</g><g class="chiazza"><g transform="${Math.random() < 0.5 ? "" : "translate(200) scale(-1 1)"}"><path d="M40 42Q36 22 62 24 78 8 100 18 124 6 140 24 166 24 160 44 166 62 140 60 122 72 100 62 76 72 62 60 38 62 40 42Z" fill="#e8e5d2"/><path d="M52 50Q66 40 80 52 98 44 112 56 100 64 84 60 64 66 52 50Z" fill="#c3c08f"/>${Array.from({ length: 7 }, () => `<circle cx="${caso(56, 150)}" cy="${caso(28, 58)}" r="${caso(1.5, 4.5)}" fill="${uno(["#8a8752", "#6f6c3e", "#b4b282"])}"/>`).join("")}<path d="M58 31q12-6 22-3M112 25q12-3 20 3" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g></g></svg>`; };
 
 export class Finale {
   constructor({ app, tela, audio, nota, rumore, coo, splat }) {
@@ -17,7 +19,7 @@ export class Finale {
     this.div = document.createElement("div"); this.div.id = "finale"; this.div.hidden = true; tela.after(this.div);
     this.vetro = document.createElement("canvas"); this.vetro.id = "vetro"; this.vetro.hidden = true; this.div.after(this.vetro);
     // cielo, fuochi e disegni
-    this.scena = new THREE.Scene(); this.cielo = new THREE.Color("#120c24"); this.scena.background = this.cielo.clone(); this.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 60); this.cam.position.z = 10;
+    this.scena = new THREE.Scene(); this.cielo = new THREE.Color("#1f1733"); this.scena.background = this.cielo.clone(); this.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 60); this.cam.position.z = 10;
     this.scena.add(new THREE.HemisphereLight("#fff6e6", "#6a5a94", 2.3)); const s = new THREE.DirectionalLight("#ffffff", 1.7); s.position.set(2, 4, 5); this.scena.add(s);
     const st = new Float32Array(260 * 3); for (let i = 0; i < 260; i++) { st[i * 3] = caso(-26, 26); st[i * 3 + 1] = caso(-9, 16); st[i * 3 + 2] = -22; } this.scena.add(new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(st, 3)), new THREE.PointsMaterial({ color: "#cfc3ea", size: 0.07, transparent: true, opacity: 0.6 })));
     this.creaScintille(); this.quadri = new THREE.Group(); this.scena.add(this.quadri);
@@ -67,7 +69,7 @@ export class Finale {
       for (let j = 0; j < 3; j++) { const q = (s.c[k + j] + (1 - s.c[k + j]) * caldo) * a; C[l + j] = K[k + j] = q; C[l + 3 + j] = 0; }
     }
     for (const g of [this.gl, this.gp]) { g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; }
-    this.luce = (this.luce || 0) * Math.exp(-dt * 3.5); this.scena.background.copy(this.cielo).lerp(this.sfondo || this.cielo, this.tinge || 0); if (this.tintaLuce) this.scena.background.lerp(this.tintaLuce, this.luce * 0.1);
+    this.luce = (this.luce || 0) * Math.exp(-dt * 3.5); this.scena.background.copy(this.cielo).lerp(this.sfondo || this.cielo, this.tinge || 0); if (this.tintaLuce) this.scena.background.lerp(this.tintaLuce, this.luce * 0.025);
   }
 
   // --- davanti a tutto: coriandoli e piccioni, su un secondo vetro trasparente
@@ -90,18 +92,23 @@ export class Finale {
     }); this.foglietti.instanceMatrix.needsUpdate = true;
     this.piccioni.forEach((p) => {
       const w = p.rotta; p.visible = !!w && w.t > 0; if (!w) return; w.t += dt; if (w.t <= 0) return; const x = w.da + w.t * 3.4; p.position.set(x, w.y + Math.sin(w.t * 3 + p.sfasa) * 0.12, 1); p.rotation.set(0, Math.PI / 2 - 0.35, 0.06 * Math.sin(w.t * 3)); const a = Math.sin(this.t * 19 + p.sfasa) * 0.85; p.ali[0].rotation.z = -a; p.ali[1].rotation.z = a;
-      if (!w.fatto && x >= w.mira) { w.fatto = true; this.sgancia(p, w.su); } if (x > L + 2) p.rotta = null;
+      if (!w.fatto && x - 0.75 >= w.mira - 0.35) { w.fatto = true; this.sgancia(p, w.su); } if (x > L + 2) p.rotta = null;
     });
   }
   stormo() {
     const ultimi = [...this.div.querySelectorAll(".fila .ultimo")]; if (!ultimi.length) return; const L = ALTO * this.cam.aspect, R = this.div.getBoundingClientRect(); this.coo();
-    this.piccioni.forEach((p, i) => { const su = ultimi[i % ultimi.length], r = su.getBoundingClientRect(), largo = ultimi.length > 1 ? 0.5 : [0.18, 0.86, 0.52][i], x = (r.left + r.width * largo - R.left) / R.width; p.rotta = { t: -i * 0.55, da: -L - 1.4, y: -1.0 + i * 0.45, mira: (x * 2 - 1) * L - 0.15, su: { el: su, x: largo } }; });
+    const quanti = ultimi.map((_, u) => [0, 1, 2].filter((i) => i % ultimi.length === u).length), fatti = ultimi.map(() => 0);
+    this.piccioni.forEach((p, i) => { const u = i % ultimi.length, su = ultimi[u], r = su.getBoundingClientRect(), largo = [[], [0.5], [0.28, 0.74], [0.16, 0.5, 0.84]][quanti[u]][fatti[u]++], x = (r.left + r.width * largo - R.left) / R.width; p.rotta = { t: -i * 0.75, da: -L - 1.4, y: -0.55 + (i % 2) * 0.5, mira: (x * 2 - 1) * L + 0.35, su: { el: su, x: largo } }; });
   }
+  // la goccia si gonfia sotto la coda, si stacca e cade dritta sul nome
   sgancia(p, su) {
-    const R = this.div.getBoundingClientRect(), L = ALTO * this.cam.aspect, x = (p.position.x / L + 1) / 2 * R.width, y = (1 - p.position.y / ALTO) / 2 * R.height + R.height * 0.03, r = su.el.getBoundingClientRect(), g = document.createElement("i"); g.className = "goccia"; g.style.left = x + "px"; g.style.top = y + "px"; this.div.append(g);
-    const fx = r.left - R.left + r.width * su.x, fy = r.top - R.top + r.height * 0.3;
-    g.animate([{ transform: "translate(-50%,-50%) scale(.6)" }, { transform: `translate(calc(-50% + ${fx - x}px), calc(-50% + ${fy - y}px)) scale(1,1.5)` }], { duration: 480, easing: "cubic-bezier(.5,0,1,.6)" }).onfinish = () => { g.remove(); if (!this.attivo) return; const m = document.createElement("div"); m.className = "macchia"; m.style.left = su.x * 100 + "%"; m.style.setProperty("--g", caso(-14, 14) + "deg"); m.innerHTML = MACCHIA; su.el.append(m); this.splat(); };
+    const R = this.div.getBoundingClientRect(), L = ALTO * this.cam.aspect, y = (1 - (p.position.y - 0.35) / ALTO) / 2 * R.height, r = su.el.getBoundingClientRect(), g = document.createElement("i"), x = r.left - R.left + r.width * su.x, giu = r.top - R.top + r.height * 0.12 - y; g.className = "goccia"; g.style.left = x + "px"; g.style.top = y + "px"; this.div.append(g); this.cade();
+    g.animate([{ transform: "translate(-50%,0) scale(.1)", easing: "ease-out" }, { transform: "translate(-50%,1vh) scale(1.1,1)", offset: 0.24, easing: "cubic-bezier(.55,0,.9,.6)" }, { transform: `translate(-50%, calc(${giu}px - 100%)) scale(.82,1.35)` }], { duration: 1150, fill: "forwards" }).onfinish = () => {
+      g.remove(); if (!this.attivo) return; const m = document.createElement("div"); m.className = "macchia"; m.style.left = su.x * 100 + "%"; m.innerHTML = macchia(); su.el.append(m); this.splat();
+      for (let i = 0; i < 7; i++) { const s = document.createElement("i"); s.className = "goccia schizzo"; s.style.left = x + "px"; s.style.top = giu + y + "px"; this.div.append(s); const a = caso(-1, 1); s.animate([{ transform: "translate(-50%,-50%)" }, { transform: `translate(calc(-50% + ${a * 6}vh), -${caso(3, 8)}vh)`, offset: 0.4, easing: "ease-in" }, { transform: `translate(calc(-50% + ${a * 9}vh), ${caso(2, 6)}vh) scale(.4)` }], { duration: caso(450, 700), easing: "ease-out" }).onfinish = () => s.remove(); }
+    };
   }
+  cade() { const a = this.audio(); if (!a) return; const t = a.ctx.currentTime + 0.27, o = a.ctx.createOscillator(), g = a.ctx.createGain(); o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(330, t + 0.85); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.06, t + 0.1); g.gain.linearRampToValueAtTime(0.0001, t + 0.88); o.connect(g).connect(a.out); o.start(t); o.stop(t + 0.9); }
 
   // --- suoni
   tampone(dura, scrivi, vol, filtro, quando = 0) {
@@ -126,7 +133,7 @@ export class Finale {
   // dati: { squadre: [{nome, plurale, punti, i}], galleria, premi }; salta: subito la festa; festa: chiamata quando si svela il vincitore
   avvia(dati, { salta = false, festa } = {}) {
     this.ferma(); this.creaVetro(); this.misura(); this.attivo = true; this.div.hidden = this.vetro.hidden = false; this.app.classList.add("nelfinale"); this.t = 0; this.dati = dati; this.suFesta = festa; const max = Math.max(...dati.squadre.map((s) => s.punti)), min = Math.min(...dati.squadre.map((s) => s.punti));
-    this.primi = dati.squadre.filter((s) => s.punti === max); this.altri = dati.squadre.filter((s) => s.punti < max).sort((a, b) => a.punti - b.punti); this.min = min < max ? min : -1; this.tinte = this.primi.map((s) => COLORI[s.i]); this.sfondo = new THREE.Color(this.tinte[0]).multiplyScalar(0.07); this.tinge = 0; this.ritmo = 0; this.prossimo = 0; this.pioggia = 0;
+    this.primi = dati.squadre.filter((s) => s.punti === max); this.altri = dati.squadre.filter((s) => s.punti < max).sort((a, b) => a.punti - b.punti); this.min = min < max ? min : -1; this.tinte = this.primi.map((s) => COLORI[s.i]); this.sfondo = new THREE.Color("#2b2049"); this.tinge = 0; this.ritmo = 0; this.prossimo = 0; this.pioggia = 0;
     if (salta) return this.festa(); const posto = (s) => 1 + dati.squadre.filter((x) => x.punti > s.punti).length;
     this.div.dataset.atto = "conta"; this.div.innerHTML = `<div class="conta-f"><small>Fine partita</small><h2>E adesso, la classifica…</h2><ol>${[...this.altri].reverse().map((s) => `<li data-s="${s.i}" style="--c:${COLORI[s.i]}"><em>${posto(s)}°</em><span>?</span><b></b></li>`).join("")}</ol></div>`;
     const ol = this.div.querySelector("ol"); for (const s of this.primi) ol.insertAdjacentHTML("afterbegin", `<li class="primo"><em>1°</em><span>?</span><b></b></li>`);
@@ -140,8 +147,22 @@ export class Finale {
     const fila = [...S].sort((a, b) => b.punti - a.punti).map((s) => `<li class="${s.punti === this.min ? "ultimo" : ""}" style="--c:${COLORI[s.i]}"><em>${1 + S.filter((x) => x.punti > s.punti).length}°</em><span>${testo(s.nome)}</span><b>${s.punti}</b></li>`).join("");
     this.div.dataset.atto = "festa"; this.div.innerHTML = `<div class="flash"></div><header><small>${sopra}</small><h1 style="--c:${COLORI[this.primi[0].i]};--n:${Math.max(6, nome.length)}">${pari ? elenco(this.primi.map((s) => `<span style="color:${COLORI[s.i]}">${testo(s.nome)}</span>`)) : testo(nome)}</h1></header><section class="mezzo" aria-live="polite"></section><ol class="fila" style="--l:${S.reduce((a, s) => a + s.nome.length + 7, 0)}">${fila}</ol>`;
     this.piatto(0.5); this.fanfara(); this.poi(t + 0.4, () => this.applauso(6)); for (const q of [0, 0.4, 1, 2.1]) this.poi(t + q, () => this.cannonata());
-    let T = t + 5; if (this.min >= 0) { this.poi(T, () => this.stormo()); T += 5.5; } else T += 3;
+    let T = t + 5; if (this.min >= 0) { this.poi(T, () => this.stormo()); T += 8; } else T += 3;
     for (const p of this.dati.premi) { this.poi(T, () => this.premio(p)); T += 4; } this.poi(T, () => this.apriGalleria());
+  }
+  // --- mezzanotte: fine è l'istante in cui scatta il nuovo anno
+  capodanno(anno, fine, festa) {
+    this.ferma(); this.creaVetro(); this.misura(); this.attivo = true; this.div.hidden = this.vetro.hidden = false; this.app.classList.add("nelfinale"); this.t = 0; this.tinte = [...COLORI, "#ffd23f"]; this.sfondo = new THREE.Color("#2b2049"); this.tinge = 0; this.ritmo = 0; this.prossimo = 0; this.pioggia = 0; this.conto = { anno, fine, ultimo: -1, festa }; this.div.dataset.atto = "capodanno"; this.div.innerHTML = `<div class="mezzanotte"><small></small><strong></strong></div>`;
+  }
+  contaAllaRovescia() {
+    const c = this.conto, s = Math.max(0, Math.ceil((c.fine - Date.now()) / 1000)); if (s === c.ultimo) return; c.ultimo = s; if (!s) return this.auguri(c); const forte = s <= 10, m = this.div.querySelector(".mezzanotte");
+    m.querySelector("small").textContent = forte ? "Tutti insieme!" : "Quasi mezzanotte!"; const b = m.querySelector("strong"); b.textContent = forte ? s : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; b.className = forte ? "forte" : ""; b.style.color = forte ? this.tinte[s % this.tinte.length] : "";
+    if (forte) { b.animate([{ transform: "scale(1.7)", opacity: 0 }, { transform: "scale(1)", opacity: 1, offset: 0.3 }, { transform: "scale(.92)", opacity: 1 }], { duration: 950, easing: "cubic-bezier(.2,1.4,.4,1)" }); this.nota(s <= 3 ? 880 : 587, 0, 0.35, 0.22); this.nota(82, 0, 0.3, 0.8, "sine"); if (s === 3) this.rullo(3); } else if (s % 10 === 0) this.nota(660, 0, 0.4, 0.12);
+  }
+  auguri(c) {
+    this.conto = null; const t = this.t; c.festa?.(); this.ritmo = 2; this.prossimo = 0; this.pioggia = 45; this.div.innerHTML = `<div class="flash"></div><div class="mezzanotte"><small>Buon</small><strong class="anno">${c.anno}!</strong></div>`; for (let i = 0; i < 6; i++) this.razzo(0.7);
+    this.piatto(0.5); this.fanfara(); this.poi(t + 0.4, () => this.applauso(8)); for (const q of [0, 0.5, 1.2, 2.4, 6, 12, 20, 30]) this.poi(t + q, () => this.cannonata()); for (let q = 3.8, i = 0; i < 12; i++, q += 0.7) this.poi(t + q, () => { for (const [f, v] of [[523, 0.16], [1046, 0.08], [1570, 0.05]]) this.nota(f, 0, 1.6, v, "sine"); }); // dodici rintocchi
+    this.poi(t + 45, () => { this.ritmo = 0.7; this.pioggia = 100; });
   }
   mezzo(html) { const m = this.div.querySelector(".mezzo"); m.innerHTML = html; }
   premio(p) { this.ritmo = 0.4; this.div.dataset.atto = "premi"; this.mezzo(`<div class="premio" style="--c:${COLORI[p.i]}"><i>${ICONE[p.icona] || ICONE.moneta}</i><small>${testo(p.titolo)}</small><strong>${testo(p.chi)}</strong><p>${testo(p.come)}</p></div>`); [523, 659, 784, 1047].forEach((f, i) => this.nota(f, i * 0.07, 0.3, 0.12)); this.rumore(0.8, 0.1, 5000, 8000, 0.05, "highpass"); }
@@ -169,12 +190,12 @@ export class Finale {
   misura() { const w = innerWidth, h = innerHeight; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.rv) { this.rv.setPixelRatio(Math.min(devicePixelRatio, 1.5)); this.rv.setSize(w, h, false); } }
   aggiorna(dt, render) {
     this.t += dt; for (const c of this.coda.filter((x) => x.t <= this.t).sort((a, b) => a.t - b.t)) if (this.coda.includes(c)) { this.coda = this.coda.filter((x) => x !== c); c.f(); }
-    if (!this.attivo) return; this.tinge += ((this.ritmo ? this.ritmo > 0.5 ? 1 : 0.55 : 0) - this.tinge) * (1 - Math.exp(-dt * 2));
+    if (this.conto) this.contaAllaRovescia(); if (!this.attivo) return; this.tinge += ((this.ritmo ? this.ritmo > 0.5 ? 1 : 0.55 : 0) - this.tinge) * (1 - Math.exp(-dt * 2));
     if (this.ritmo) { this.prossimo -= dt; if (this.prossimo <= 0) { this.razzo(this.ritmo > 0.5 ? 0.6 : this.ritmo); if (this.ritmo > 0.5 && Math.random() < 0.4) this.razzo(0.45); this.prossimo = caso(0.35, 0.75) / this.ritmo; } }
     this.muoviFuochi(dt); this.muoviGalleria(dt); this.muoviVetro(dt); render.render(this.scena, this.cam); this.rv.render(this.sv, this.cam);
   }
   ferma() {
-    this.attivo = false; this.coda = []; for (const s of this.suonano) try { s.stop(); } catch {} this.suonano = []; this.div.hidden = this.vetro.hidden = true; this.div.innerHTML = ""; this.app.classList.remove("nelfinale"); this.razzi = []; this.sc.vita.fill(0); this.gl.attributes.color.array.fill(0); this.gp.attributes.color.array.fill(0); this.luce = 0;
+    this.attivo = false; this.conto = null; this.coda = []; for (const s of this.suonano) try { s.stop(); } catch {} this.suonano = []; this.div.hidden = this.vetro.hidden = true; this.div.innerHTML = ""; this.app.classList.remove("nelfinale"); this.razzi = []; this.sc.vita.fill(0); this.gl.attributes.color.array.fill(0); this.gp.attributes.color.array.fill(0); this.luce = 0;
     for (const x of this.quadriVivi || []) for (const { t } of x.tt) t.geo.dispose(); this.quadri.clear(); this.quadriVivi = null; if (this.fogli) this.fogli.fill(null); for (const p of this.piccioni || []) p.rotta = null;
   }
 }
