@@ -14,7 +14,7 @@ function creaPiccione() {
   g.scale.setScalar(1.25); g.visible = false; return g;
 }
 
-const PIUME = 24, STORMO = 3, RAMI = 150;
+const PIUME = 24, STORMO = 6, RAMI = 150;
 // "pew!" fatto con la bocca: una vocale che scivola da "i" a "u" con una "p" davanti
 export function pew(audio, uscita, vol = 0.5) {
   if (audio?.state !== "running") return; const t = audio.currentTime, alto = 0.9 + Math.random() * 0.25, o = audio.createOscillator(), g = audio.createGain(), somma = audio.createGain();

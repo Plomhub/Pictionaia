@@ -3,14 +3,14 @@ import * as THREE from "./three.min.js";
 import qrcode from "./qrcode.js";
 import { Centro, leggi, salva } from "./rete.js";
 import { Disegno, stanza } from "./tratti.js";
-import { COLORI, NOMI } from "./squadre.js";
+import { COLORI, NOMI, conA, conArticolo } from "./squadre.js";
 import { VERSIONE, DISPETTI, ICONE, batticuore, ripulisci } from "./opzioni.js";
 import { Effetti, pew, tuono, thwip, passetti } from "./effetti.js";
 
 const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const TUTTI = 12; // colori della tavolozza; lo 0 è il bianco
 const nuova = (v) => { const O = ripulisci(v?.O || leggi("opzioni") || {}); return { fase: "attesa", O, motivo: "",
-  squadre: NOMI.map((nome, i) => ({ nome: v?.squadre[i]?.nome || leggi("nomi")?.[i] || nome, punti: 0, monete: O.monete })),
+  squadre: NOMI.map((nome, i) => ({ nome: v?.squadre[i]?.nome || leggi("nomi")?.[i] || nome, plurale: !!(v?.squadre[i]?.plurale ?? leggi("plurali")?.[i]), punti: 0, monete: O.monete })),
   turno: 0, resta: 0, pausa: false, iniziato: false, punti: null, parole: [], usati: {}, attivi: {}, rubati: [], fulmine: false, trascorso: 0, ultimo: null }; };
 
 export function avvia(app) {
@@ -94,7 +94,7 @@ export function avvia(app) {
     if (id === "furto") S.rubati.push(...liberi.filter((i) => i).slice(0, Math.floor(liberi.length / 2))); // il bianco non si ruba mai
     else if (id === "furtotutto") S.rubati = [...Array(TUTTI).keys()].slice(1);
     else if (id === "fulmine") { S.fulmine = true; S.rubati = [...Array(TUTTI).keys()].slice(1); delete S.attivi.colore; if (avatar.dati) effetti.colpisci(v3.fromArray(avatar.dati.p).clone().add(new THREE.Vector3(0, -0.35, 0))); rilancia(bagliore); }
-    else S.attivi[id] = id === "colore" ? S.O.dura_colore * 1000 : 30000; // gli altri li chiude il visore; 30 secondi è solo una sicurezza
+    else S.attivi[id] = id === "colore" ? S.O.dura_colore * 1000 : id === "buco" ? 30000 + S.O.dura_buco * 1000 : 30000; // gli altri li chiude il visore; il tempo qui è solo una sicurezza
     colpi[id](); colpo.style.setProperty("--c", COLORI[g.squadra]); colpo.innerHTML = `${ICONE[id]}<div><b>${d.nome}</b><span>${testo(g.nome)}, ${testo(s.nome)}</span></div>`; rilancia(colpo);
     centro.invia({ t: "dispetto", id, da: s.nome }, "visore");
   }
@@ -111,7 +111,7 @@ export function avvia(app) {
     if (c === "inizia" && S.fase === "attesa") { S.fase = "pronto"; suoni.via(); }
     else if (c === "salva" && m.O) {
       const O = ripulisci(m.O); if (S.fase !== "attesa") O.n = S.O.n; else S.squadre.forEach((s) => { s.monete = O.monete; }); S.O = O; salva("opzioni", O);
-      (m.nomi || []).slice(0, 4).forEach((n, i) => { S.squadre[i].nome = String(n).trim().slice(0, 16) || NOMI[i]; }); salva("nomi", S.squadre.map((s) => s.nome));
+      (m.nomi || []).slice(0, 4).forEach((n, i) => { S.squadre[i].nome = String(n).trim().slice(0, 16) || NOMI[i]; }); (m.plurali || []).slice(0, 4).forEach((x, i) => { S.squadre[i].plurale = !!x; }); salva("nomi", S.squadre.map((s) => s.nome)); salva("plurali", S.squadre.map((s) => !!s.plurale));
     }
     else if (c === "dispetto" || c === "prova") lanciaDispetto(m.id, chi, c === "prova");
     else if (c === "ok" && S.punti != null) { chiudiParola(true); suoni.ok(); }
@@ -195,9 +195,9 @@ export function avvia(app) {
       const tempo = S.fase === "gioco" ? `<div class="tempo ${sec <= 10 && S.iniziato ? "poco" : ""}">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}</div>` : "";
       const meta = Math.ceil(S.O.n / 2);
       h = `<header class="${S.O.n > 2 ? "tante" : ""}"><div>${punti.slice(0, meta).join("")}</div>${tempo || "<i></i>"}<div>${punti.slice(meta).join("")}</div></header>${S.fase === "gioco" ? `<div class="cornice"></div>` : ""}`;
-      if (S.fase === "pronto") h += `<section class="annuncio" style="--c:${COLORI[a]}"><small>Turno ${Math.floor(S.turno / S.O.n) + 1} di ${S.O.turni}</small><h2>Tocca a ${nome}</h2><p>${v ? "Chi disegna indossa il visore e preme «Sono pronto»." : "Il visore non è collegato."}</p></section>`;
+      if (S.fase === "pronto") h += `<section class="annuncio" style="--c:${COLORI[a]}"><small>Turno ${Math.floor(S.turno / S.O.n) + 1} di ${S.O.turni}</small><h2>Tocca ${testo(conA(S.squadre[a]))}</h2><p>${v ? "Chi disegna indossa il visore e preme «Sono pronto»." : "Il visore non è collegato."}</p></section>`;
       if (S.fase === "gioco") {
-        const avviso = !v ? "Visore scollegato, lo sto aspettando" : S.pausa ? "In pausa" : S.punti == null ? `${nome}: sta scegliendo la parola${S.O.parole > 1 ? ` ${S.parole.length + 1} di ${S.O.parole}` : ""}` : `Parola da ${S.punti} ${S.punti === 1 ? "punto" : "punti"}`;
+        const avviso = !v ? "Visore scollegato, lo sto aspettando" : S.pausa ? "In pausa" : S.punti == null ? `${nome}: ${S.squadre[a].plurale ? "stanno" : "sta"} scegliendo la parola${S.O.parole > 1 ? ` ${S.parole.length + 1} di ${S.O.parole}` : ""}` : `Parola da ${S.punti} ${S.punti === 1 ? "punto" : "punti"}`;
         h += `<footer>${avviso}</footer>`;
       }
       if (S.fase === "esito") {
@@ -207,7 +207,7 @@ export function avvia(app) {
       if (S.fase === "finale") {
         const max = Math.max(...inGioco().map((s) => s.punti)), prime = inGioco().filter((s) => s.punti === max), w = prime.length > 1 ? -1 : S.squadre.indexOf(prime[0]);
         const classifica = inGioco().map((s, i) => ({ ...s, i })).sort((x, y) => y.punti - x.punti);
-        h += `<section class="annuncio" style="--c:${w < 0 ? "#fff1dc" : COLORI[w]}"><small>Fine partita</small><h2>${w < 0 ? "Pareggio!" : `Vince ${testo(S.squadre[w].nome)}!`}</h2>${w < 0 && S.O.n > 2 ? `<p>${prime.map((s) => testo(s.nome)).join(" e ")}</p>` : ""}<ul>${classifica.map((s) => `<li class="si" style="--c:${COLORI[s.i]}">${testo(s.nome)}<i>${s.punti}</i></li>`).join("")}</ul></section>`;
+        h += `<section class="annuncio" style="--c:${w < 0 ? "#fff1dc" : COLORI[w]}"><small>Fine partita</small><h2>${w < 0 ? "Pareggio!" : `${S.squadre[w].plurale ? "Vincono" : "Vince"} ${testo(conArticolo(S.squadre[w]))}!`}</h2>${w < 0 && S.O.n > 2 ? `<p>${prime.map((s) => testo(s.nome)).join(" e ")}</p>` : ""}<ul>${classifica.map((s) => `<li class="si" style="--c:${COLORI[s.i]}">${testo(s.nome)}<i>${s.punti}</i></li>`).join("")}</ul></section>`;
       }
     }
     // a partita iniziata il codice resta nell'angolo; se non c'è nessun telefono torna anche il QR

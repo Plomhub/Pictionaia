@@ -13,8 +13,8 @@ const setoloso = (s) => {
       float grosse = setola(giroS, vColor.z * 9.0, 15.0) - 0.5, fini = setola(giroS, vColor.z * 16.0 + 7.0, 37.0) - 0.5;
       float tonoS = 0.95 + 0.62 * grosse * (1.0 - smoothstep(0.25, 0.7, finezza * 15.0)) + 0.5 * fini * (1.0 - smoothstep(0.25, 0.7, finezza * 37.0)); diffuseColor.rgb *= tonoS;`)
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= tonoS;")
-    // solo i colori quasi neri prendono un bordo chiaro, altrimenti sparirebbero sullo sfondo scuro
-    .replace("#include <opaque_fragment>", "float buioS = 1.0 - smoothstep(0.004, 0.03, max(diffuse.r, max(diffuse.g, diffuse.b))); outgoingLight += buioS * vec3(0.50, 0.42, 0.72) * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2);\n#include <opaque_fragment>");
+    // solo i colori quasi neri prendono un riflesso tenue verso i bordi: senza, sullo sfondo scuro sparirebbero e non si vedrebbe la forma
+    .replace("#include <opaque_fragment>", "float buioS = 1.0 - smoothstep(0.004, 0.03, max(diffuse.r, max(diffuse.g, diffuse.b))); outgoingLight += buioS * vec3(0.10, 0.085, 0.145) * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.6);\n#include <opaque_fragment>");
 };
 const materiale = (c) => {
   if (!materiali.has(c)) { const m = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.36), vertexColors: true }); m.onBeforeCompile = setoloso; m.customProgramCacheKey = () => "setole"; materiali.set(c, m); }
