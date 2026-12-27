@@ -3,7 +3,7 @@ import * as THREE from "./three.min.js";
 const luce = (c, e = 0.35) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(e) });
 const ALTO = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), SC = new THREE.Vector3();
 
-function creaPiccione() {
+export function creaPiccione() {
   const g = new THREE.Group(), grigio = luce("#93a0bd"), scuro = luce("#66718f"), verde = luce("#2fb9a6"), arancio = luce("#ff8c42"), nero = new THREE.MeshBasicMaterial({ color: "#1f1733" });
   const palla = (r, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const p = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m); p.position.set(x, y, z); p.scale.set(sx, sy, sz); g.add(p); return p; };
   palla(0.075, grigio, 0, 0, 0, 0.85, 0.85, 1.45); palla(0.042, verde, 0, 0.05, 0.085, 1, 1.25, 1); palla(0.04, grigio, 0, 0.1, 0.105);

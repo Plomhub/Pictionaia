@@ -3,17 +3,18 @@ import { Filo, leggi, salva } from "./rete.js";
 import { chiediCodice } from "./gioco.js";
 import { COLORI, conA, conArticolo } from "./squadre.js";
 import { VERSIONE, DISPETTI, SEZIONI, ICONE, ripulisci } from "./opzioni.js";
+import { festeggia } from "./coriandoli.js";
 const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const orario = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
 export function avvia(app, codice) {
-  app.className = "tel"; let S = null, vecchia = false, visore = false, gioc = [], rete = "cerco", html = "", pagina = "gioco", bozza = null, salvato = 0;
+  app.className = "tel"; let S = null, vecchia = false, visore = false, gioc = [], rete = "cerco", html = "", pagina = "gioco", bozza = null, salvato = 0, prova = null, vistaProva = 0, festa = "", smetti = null;
   let io = leggi("giocatore") || { id: Math.random().toString(36).slice(2, 10), nome: "", squadra: null }, provv = null;
   const sveglio = () => navigator.wakeLock?.request("screen").catch(() => {});
   sveglio(); document.addEventListener("visibilitychange", () => !document.hidden && sveglio());
   const cmd = (c, m) => filo.invia({ t: "cmd", c, ...m });
   const ciao = () => { salva("giocatore", io); if (io.nome && io.org !== undefined) filo.invia({ t: "ciao", ...io }); };
-  const filo = new Filo(codice, "tel", { stato: (s) => { rete = s; if (s === "collegato") ciao(); mostra(); }, messaggio: (m) => { if (m.t === "stato") { S = m.S; vecchia = m.ver !== VERSIONE; visore = m.visore; gioc = m.gioc || []; mostra(); } } });
+  const filo = new Filo(codice, "tel", { stato: (s) => { rete = s; if (s === "collegato") ciao(); mostra(); }, messaggio: (m) => { if (m.t === "stato") { if (m.S.fase === "finale" && S?.fase !== "finale" && !(S && diversa())) { pagina = "gioco"; bozza = null; } S = m.S; prova = m.anteprima?.a === io.id ? m.anteprima : null; if (!prova) vistaProva = 0; vecchia = m.ver !== VERSIONE; visore = m.visore; gioc = m.gioc || []; mostra(); } } });
 
   const dentro = () => io.nome && io.org !== undefined && io.squadra != null && io.squadra < S.O.n;
   const aSq = (i) => testo(conA(S.squadre[i])), nomeSq = (i) => testo(S.squadre[i].nome), squadre = () => S.squadre.slice(0, S.O.n);
@@ -35,6 +36,20 @@ export function avvia(app, codice) {
     if (S.no?.[d.id]) return S.no[d.id]; if ((S.usati?.[io.squadra] || 0) >= O.massimo) return O.parole === 1 ? "Già usato in questo turno" : "Già usato in questa parola";
     const manca = O["costo_" + d.id] - s.monete; return manca > 0 ? `${manca === 1 ? "Manca 1 moneta" : `Mancano ${manca} monete`}` : "";
   }
+  // il finale sul telefono: prima si guarda la TV, poi ognuno ha la sua festa (o il suo piccione)
+  const esitoDi = (tutte, i) => { const p = tutte.map((s) => s.punti), io2 = tutte.find((s) => s.i === i), max = Math.max(...p), min = Math.min(...p); return { s: io2, max, vince: io2.punti === max, pari: p.filter((x) => x === max).length > 1, ultimo: io2.punti === min && min < max, posto: 1 + p.filter((x) => x > io2.punti).length }; };
+  function finalePagina(tutte, i, svelato) {
+    if (!svelato) return `<section class="vuoto finale"><div class="tamburo"><svg viewBox="0 0 120 110" aria-hidden="true"><g class="b1"><path d="M22 6L58 44" stroke="#c8935a" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="46" r="6" fill="#fff1dc"/></g><g class="b2"><path d="M98 6L62 44" stroke="#c8935a" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="46" r="6" fill="#fff1dc"/></g><path d="M14 56v32c0 10 20 18 46 18s46-8 46-18V56z" fill="#f0413e"/><path d="M14 62l15 38 16-32 15 38 15-38 16 32 15-38" fill="none" stroke="#ffd23f" stroke-width="4" stroke-linejoin="round"/><ellipse cx="60" cy="56" rx="46" ry="14" fill="#fff1dc" stroke="#ffd23f" stroke-width="5"/></svg></div><h1>Occhi alla TV!</h1><p>Sta per uscire il risultato…</p></section>`;
+    const e = esitoDi(tutte, i), n = e.s.punti, punti = `${n} ${n === 1 ? "punto" : "punti"}`, c = `style="--c:${COLORI[i]}"`;
+    if (e.vince) return `<section class="vuoto finale vinto" ${c}><svg viewBox="0 0 120 120" aria-hidden="true"><path d="M32 22H12q0 32 26 36M88 22h20q0 32-26 36" fill="none" stroke="#e2a400" stroke-width="8" stroke-linecap="round"/><path d="M30 12h60v26q0 34-30 38-30-4-30-38z" fill="#ffd23f"/><path d="M40 20h9v20q0 16 6 24-15-6-15-26z" fill="#fff1dc" opacity=".75"/><path d="M54 74h12v16H54z" fill="#e2a400"/><path d="M36 90h48v14H36z" fill="#c8935a"/></svg><h1>${e.pari ? "Pareggio: avete vinto!" : "Avete vinto!"}</h1><p>${testo(e.s.nome)}, ${punti}</p></section>`;
+    if (e.ultimo) return `<section class="vuoto finale perso" ${c}><div class="picc">${ICONE.piccione}<i></i><i></i><i></i></div><h1>${e.posto === 2 ? "Secondi… cioè ultimi" : "Ultimi!"}</h1><p>Il piccione ha scelto voi. ${testo(e.s.nome)}, ${punti}.</p></section>`;
+    return `<section class="vuoto finale" ${c}><b class="posto">${e.posto}°</b><h1>${e.posto === 2 ? "Secondi!" : "Terzi!"}</h1><p>${testo(e.s.nome)}, ${punti}. ${e.max - n === 1 ? "Mancava 1 punto" : `Mancavano ${e.max - n} punti`} alla vetta.</p></section>`;
+  }
+  const provaIn = () => [...prova.squadre].sort((a, b) => b.punti - a.punti)[vistaProva].i;
+  function provaPagina() {
+    return `<header><button class="indietro" data-c="anteprimaFine">‹ Chiudi l'anteprima</button></header>${finalePagina(prova.squadre, provaIn(), prova.svelato)}
+      <section class="gruppo"><h2>Anteprima: il telefono di chi…</h2><div class="tanti" style="--n:3">${["Vince", "È a metà", "È ultimo"].map((x, i) => `<button data-a="vistaProva" data-i="${i}" class="${vistaProva === i ? "scelto" : ""}">${x}</button>`).join("")}</div><button data-c="anteprima">Rivedi dall'inizio</button></section>`;
+  }
   function giocoPagina() {
     const a = S.turno % S.O.n, tocca = a === io.squadra, sec = Math.ceil(S.resta / 1000); let h = testata();
     if (S.fase === "attesa") h += `<section class="vuoto"><h1>Siete dentro!</h1><p>${io.org ? "Quando ci siete tutti, apri l'ingranaggio e premi «Inizia»." : gioc.some((g) => g.org) ? `${testo(gioc.find((g) => g.org).nome)} farà partire la partita.` : "Manca un organizzatore: tocca il tuo nome qui sopra e spunta la casella."}</p></section><div class="scegli rosa">${squadre().map((s, i) => `<div style="--c:${COLORI[i]}"><b>${testo(s.nome)}</b><span>${gioc.filter((g) => g.squadra === i).map((g) => testo(g.nome)).join(", ") || "Ancora nessuno"}</span></div>`).join("")}</div>`;
@@ -47,7 +62,7 @@ export function avvia(app, codice) {
       else h += `<section class="vuoto"><h1>${S.squadre[a].plurale ? "Giocano" : "Gioca"} ${testo(conArticolo(S.squadre[a]))}</h1><p>Guardate la TV.</p></section>`;
     }
     if (S.fase === "esito") { const tot = S.parole.reduce((s, p) => s + (p.ok ? p.punti : 0), 0); h += classifica() + `<section class="vuoto"><h1>${nomeSq(a)}: +${tot}</h1><ul>${S.parole.map((p) => `<li class="${p.ok ? "si" : ""}">${testo(p.parola ?? "…")}<b>${p.ok ? "+" + p.punti : "0"}</b></li>`).join("")}</ul></section>`; }
-    if (S.fase === "finale") { const mx = Math.max(...squadre().map((s) => s.punti)), vince = squadre().filter((s) => s.punti === mx); h += classifica() + `<section class="vuoto"><h1>${vince.length > 1 ? "Pareggio!" : `${vince[0].plurale ? "Vincono" : "Vince"} ${testo(conArticolo(vince[0]))}!`}</h1></section>`; }
+    if (S.fase === "finale") h += finalePagina(squadre().map((s, i) => ({ ...s, i })), io.squadra, S.svelato) + (S.svelato ? classifica() : "");
     return h;
   }
   const diversa = () => bozza && (JSON.stringify(ripulisci(bozza.O)) !== JSON.stringify(ripulisci(S.O)) || bozza.nomi.some((n, i) => n !== S.squadre[i].nome) || bozza.plurali.some((x, i) => x !== !!S.squadre[i].plurale));
@@ -68,6 +83,7 @@ export function avvia(app, codice) {
       <section class="gruppo">${tasti}</section>
       ${S.fase !== "attesa" ? `<section class="gruppo"><h2>Correggi punti e monete</h2>${squadre().map((s, i) => `<div class="voce doppia" style="--c:${COLORI[i]}"><span class="col">${testo(s.nome)}</span><div class="conta"><button data-c="punto" data-i="${i}" data-d="-1" aria-label="Togli un punto">−</button><b>${s.punti}</b><button data-c="punto" data-i="${i}" data-d="1" aria-label="Aggiungi un punto">+</button></div>${S.O.dispetti ? `<div class="conta"><button data-c="moneta" data-i="${i}" data-d="-1" aria-label="Togli una moneta">−</button><b class="m">${ICONE.moneta}${s.monete}</b><button data-c="moneta" data-i="${i}" data-d="1" aria-label="Aggiungi una moneta">+</button></div>` : ""}</div>`).join("")}</section>` : ""}
       <section class="gruppo"><h2>Prova a lanciare i cancheri</h2><p>Gratis e senza limiti, anche contro la tua squadra. Si lanciano mentre qualcuno disegna.</p><div class="prove">${DISPETTI.map((d) => `<button data-a="prova" data-id="${d.id}" ${S.noProva?.[d.id] ? "disabled" : ""}>${ICONE[d.id]}<span>${d.nome}${S.noProva?.[d.id] ? `<small>${S.noProva[d.id]}</small>` : ""}</span></button>`).join("")}</div></section>
+      <section class="gruppo"><h2>Prova il finale</h2><p>Parte sulla TV e su questo telefono, con tre squadre e punteggi inventati. Non tocca la partita.</p><button data-c="anteprima" ${g ? "disabled" : ""}>${g ? "Finite prima il turno" : "Fai partire il finale"}</button></section>
       <section class="gruppo"><h2>Nomi delle squadre</h2><div class="nomi">${bozza.nomi.slice(0, bozza.O.n).map((n, i) => `<div><input data-campo="squadra" data-i="${i}" maxlength="16" style="--c:${COLORI[i]}" aria-label="Nome squadra ${i + 1}" value="${testo(n)}"><button class="casella ${bozza.plurali[i] ? "su" : ""}" data-a="plurale" data-i="${i}" role="checkbox" aria-checked="${bozza.plurali[i]}"><i></i><span>«Tocca ${testo(conA({ nome: n.trim() || "…", plurale: true }))}»</span></button></div>`).join("")}</div><p>Spunta la casella se il nome è plurale.</p></section>
       ${SEZIONI.map((s) => `<section class="gruppo ${s.dispetti ? "singoli" : ""}"><h2>${s.titolo}</h2>${s.voci.filter((v) => !s.dispetti || v.tipo === "si" || bozza.O["on_" + v.k.split("_")[1]]).map((v) => voce(v.k === "durata" && !bozza.O.parole ? { ...v, nome: "Secondi per turno" } : v)).join("")}</section>`).join("")}
       <section class="gruppo"><button data-a="base">Rimetti i valori di partenza</button>${S.fase !== "attesa" ? `<button class="rischio" data-a="fine">Interrompi la partita</button>` : ""}<button class="filo" data-a="codice">Cambia codice della TV</button></section>
@@ -77,10 +93,13 @@ export function avvia(app, codice) {
     const att = document.activeElement; if (!forza && att?.tagName === "INPUT" && app.contains(att)) return;
     let h;
     if (rete !== "collegato" || !S) h = `<section class="vuoto"><h1>${rete === "nontrovato" ? "Non trovo la TV" : "Mi collego alla TV…"}</h1><p>Codice ${testo(codice)}. ${rete === "nontrovato" ? "Controlla che la pagina della TV sia aperta e che il codice sia lo stesso." : "Ci vogliono pochi secondi."}</p><button data-a="codice">Cambia codice</button></section>`;
-    else h = !dentro() || provv ? ingresso() : pagina === "opzioni" ? opzioniPagina() : giocoPagina();
+    else h = !dentro() || provv ? ingresso() : prova ? provaPagina() : pagina === "opzioni" ? opzioniPagina() : giocoPagina();
     if (S && rete === "collegato" && vecchia) h = `<p class="vecchia">La TV e questo telefono hanno versioni diverse del gioco: ricaricate la pagina su tutti e due.</p>` + h;
     const vivo = S && rete === "collegato" && dentro() && !provv && pagina === "gioco" && ["pronto", "gioco", "esito"].includes(S.fase);
     app.classList.toggle("turno", !!vivo); app.style.setProperty("--c", vivo ? COLORI[S.turno % S.O.n] : "#ffd23f");
+    // coriandoli e vibrazione, una volta sola, per chi ha vinto
+    const su = S && rete === "collegato" && dentro() && !provv, tutte = su && (prova ? prova.svelato && prova.squadre : S.fase === "finale" && S.svelato && pagina === "gioco" && squadre().map((s, i) => ({ ...s, i }))), mio = tutte && (prova ? provaIn() : io.squadra), es = tutte && esitoDi(tutte, mio), k = es ? (es.vince ? "vince" : es.ultimo ? "ultimo" : "metà") + mio : "";
+    if (k !== festa) { festa = k; smetti?.(); smetti = null; if (es?.vince) { smetti = festeggia([COLORI[mio]]); navigator.vibrate?.([120, 60, 120, 60, 120, 60, 500]); } else if (es?.ultimo) navigator.vibrate?.([60, 80, 300]); }
     if (h === html) return;
     if (tocco && S?.fase === "gioco") { const b = app.querySelector(".stato b"); if (b) b.textContent = orario(S.resta); return; } // durante il trascinamento non si ricostruisce la pagina
     app.innerHTML = html = h;
@@ -96,6 +115,7 @@ export function avvia(app, codice) {
     },
     dispetto: (d) => { navigator.vibrate?.(40); cmd("dispetto", { id: d.id }); return true; },
     opzioni: () => { pagina = "opzioni"; bozza = null; scrollTo(0, 0); }, gioco: () => { if (diversa() && !confirm("Ci sono modifiche non salvate. Uscire senza salvare?")) return true; pagina = "gioco"; bozza = null; scrollTo(0, 0); },
+    vistaProva: (d) => { vistaProva = +d.i; },
     plurale: (d) => { bozza.plurali[+d.i] = !bozza.plurali[+d.i]; },
     imposta: (d) => { bozza.O[d.k] = +d.v; },
     passo: (d) => { const v = SEZIONI.flatMap((s) => s.voci).find((x) => x.k === d.k), x = bozza.O[d.k]; let y = x + v.passo * d.d; if (v.passo === 1 && x % 1) y = d.d > 0 ? Math.ceil(x) : Math.floor(x); bozza.O[d.k] = Math.min(v.max, Math.max(v.min, y)); },

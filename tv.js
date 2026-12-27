@@ -6,12 +6,13 @@ import { Disegno, stanza } from "./tratti.js";
 import { COLORI, NOMI, conA, conArticolo } from "./squadre.js";
 import { VERSIONE, DISPETTI, ICONE, batticuore, ripulisci } from "./opzioni.js";
 import { Effetti, pew, tuono, thwip, passetti } from "./effetti.js";
+import { Finale, calcolaPremi, esempio } from "./finale.js";
 
 const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const TUTTI = 12; // colori della tavolozza; lo 0 è il bianco
 const nuova = (v) => { const O = ripulisci(v?.O || leggi("opzioni") || {}); return { fase: "attesa", O, motivo: "",
   squadre: NOMI.map((nome, i) => ({ nome: v?.squadre[i]?.nome || leggi("nomi")?.[i] || nome, plurale: !!(v?.squadre[i]?.plurale ?? leggi("plurali")?.[i]), punti: 0, monete: O.monete })),
-  turno: 0, resta: 0, pausa: false, iniziato: false, punti: null, parole: [], usati: {}, attivi: {}, rubati: [], fulmine: false, trascorso: 0, ultimo: null }; };
+  turno: 0, resta: 0, pausa: false, iniziato: false, punti: null, parole: [], usati: {}, attivi: {}, rubati: [], fulmine: false, trascorso: 0, ultimo: null, svelato: false }; };
 
 export function avvia(app) {
   app.className = "tv";
@@ -59,6 +60,15 @@ export function avvia(app) {
   const salvata = leggi("partita3");
   let S = salvata && Date.now() - salvata.quando < 3 * 3600e3 ? { ...salvata.S, O: ripulisci(salvata.S.O), pausa: salvata.S.iniziato } : nuova(), giocatori = leggi("giocatoriTV") || {};
   let ultimo = Date.now(), ticPrima = 99;
+  // --- gran finale: i disegni e i lanci della partita si conservano qui, per la galleria e i premi
+  const vuoto = () => ({ g: [], lanci: { chi: {}, su: {} } }); let archivio = leggi("galleria") || vuoto(), finale = null, modo = null, chiaveF = "", anteprima = null;
+  const conserva = () => salva("galleria", archivio), chiudiFinale = () => { finale?.ferma(); modo = anteprima = null; };
+  function apriFinale(m, dati, op) { finale ??= new Finale({ app, tela: app.querySelector("#tela"), nota, rumore, coo: colpi.piccione, splat: colpi.plop, audio: () => audio?.state === "running" ? { ctx: audio, out: uscita } : null }); effetti.pulisci(); modo = m; finale.avvia(dati, op); }
+  function regia() {
+    if (modo === "prova" && S.fase === "gioco") chiudiFinale(); if (modo === "vero" && S.fase !== "finale") chiudiFinale(); if (S.fase !== "finale" || modo === "prova") return;
+    const squadre = inGioco().map((s, i) => ({ nome: s.nome, plurale: s.plurale, punti: s.punti, i })), k = JSON.stringify(squadre); if (modo === "vero" && k === chiaveF) return; chiaveF = k; // se si correggono i punti, la festa riparte aggiornata
+    apriFinale("vero", { squadre, galleria: archivio.g, premi: calcolaPremi(archivio.g, archivio.lanci, squadre) }, { salta: S.svelato, festa: () => { if (!S.svelato) { S.svelato = true; stato(); } } });
+  }
   const sq = () => S.turno % S.O.n, inGioco = () => S.squadre.slice(0, S.O.n);
   const presenti = () => [...centro.linee].filter((c) => c.chi && giocatori[c.chi]).map((c) => ({ id: c.chi, ...giocatori[c.chi] })).filter((g, i, t) => t.findIndex((x) => x.id === g.id) === i);
   const colpo = app.querySelector("#colpo"), bagliore = app.querySelector("#bagliore"), rilancia = (e) => { e.classList.remove("vai"); void e.offsetWidth; e.classList.add("vai"); };
@@ -81,13 +91,14 @@ export function avvia(app) {
   }
   function stato() {
     if (uscita) uscita.gain.value = S.O.volume / 5; S.no = Object.fromEntries(DISPETTI.map((d) => [d.id, impedimento(d.id)])); S.noProva = Object.fromEntries(DISPETTI.map((d) => [d.id, impedimento(d.id, true)]));
-    centro.invia({ t: "stato", ver: VERSIONE, S, visore: centro.quanti("visore") > 0, gioc: presenti() }); salva("partita3", { S, quando: Date.now() }); disegnaSopra();
+    regia(); centro.invia({ t: "stato", ver: VERSIONE, S, anteprima, visore: centro.quanti("visore") > 0, gioc: presenti() }); salva("partita3", { S, quando: Date.now() }); disegnaSopra();
   }
   function lanciaDispetto(id, chi, prova) { // prova: dall'ingranaggio, gratis e senza limiti
     const g = giocatori[chi], d = DISPETTI.find((x) => x.id === id); if (!g || !d || g.squadra >= S.O.n || impedimento(id, prova)) return; const s = S.squadre[g.squadra];
     if (!prova) {
       const costo = S.O["costo_" + id]; if (!S.O.dispetti || !S.O["on_" + id] || g.squadra === sq() || s.monete < costo || (S.usati[g.squadra] || 0) >= S.O.massimo) return;
       s.monete -= costo; S.usati[g.squadra] = (S.usati[g.squadra] || 0) + 1;
+      const l = archivio.lanci; (l.chi[chi] ??= { nome: g.nome, sq: g.squadra, n: 0 }).n++; l.su[sq()] = (l.su[sq()] || 0) + 1; conserva();
     }
      S.ultimo = { id, nome: g.nome, da: g.squadra };
     const liberi = [...Array(TUTTI).keys()].filter((i) => !S.rubati.includes(i)).sort(() => Math.random() - 0.5);
@@ -101,6 +112,7 @@ export function avvia(app) {
   function chiudiParola(ok, motivo = ok ? "ok" : "passa") {
     if (S.punti == null) return;
     const n = S.parole.length, s = S.squadre[sq()], O = S.O; S.parole.push({ punti: S.punti, ok, parola: null });
+    archivio.g.push({ turno: S.turno, n, sq: sq(), ok, tempo: Math.max(1, Math.round(S.trascorso / 1000)), parola: null, base: Math.round(vista.base * 100) / 100, tratti: [...disegno.tratti.values()].map((t) => t.dati()) }); if (archivio.g.length > 60) archivio.g.shift(); conserva();
     if (ok) { s.punti += S.punti; s.monete += O.guadagno; }
     Object.assign(S, { punti: null, attivi: {}, rubati: [], fulmine: false, usati: {}, trascorso: 0, ultimo: null, motivo }); effetti.pulisci(); fermaCam = false; centro.invia({ t: "chiusa", n }, "visore");
     if (O.parole) { S.iniziato = false; S.resta = O.durata * 1000; }
@@ -108,7 +120,9 @@ export function avvia(app) {
   }
   function comando({ c, ...m }, chi) {
     if (c === "vista") { vista.manuale = !m.auto; if (!m.auto) { vista.giro += m.dx * 0.008; vista.alto = Math.max(-0.25, Math.min(1.35, vista.alto + m.dy * 0.006)); } return; }
-    if (c === "inizia" && S.fase === "attesa") { S.fase = "pronto"; suoni.via(); }
+    if (c === "inizia" && S.fase === "attesa") { chiudiFinale(); S.fase = "pronto"; archivio = vuoto(); conserva(); suoni.via(); }
+    else if (c === "anteprima" && S.fase !== "gioco") { const e = esempio(); apriFinale("prova", e, { festa: () => { if (anteprima) { anteprima.svelato = true; stato(); } } }); anteprima = { a: chi, svelato: false, squadre: e.squadre }; }
+    else if (c === "anteprimaFine" && modo === "prova") { chiudiFinale(); }
     else if (c === "salva" && m.O) {
       const O = ripulisci(m.O); if (S.fase !== "attesa") O.n = S.O.n; else S.squadre.forEach((s) => { s.monete = O.monete; }); S.O = O; salva("opzioni", O);
       (m.nomi || []).slice(0, 4).forEach((n, i) => { S.squadre[i].nome = String(n).trim().slice(0, 16) || NOMI[i]; }); (m.plurali || []).slice(0, 4).forEach((x, i) => { S.squadre[i].plurale = !!x; }); salva("nomi", S.squadre.map((s) => s.nome)); salva("plurali", S.squadre.map((s) => !!s.plurale));
@@ -120,11 +134,11 @@ export function avvia(app) {
     else if (c === "avanti" && S.fase === "esito") {
       S.turno++; S.parole = [];
       if (S.O.bonus && S.O.dispetti && S.turno % S.O.n === 0) { const p = inGioco().map((s) => s.punti), min = Math.min(...p); if (min < Math.max(...p)) inGioco().forEach((s) => { if (s.punti === min) s.monete++; }); }
-      S.fase = S.turno >= S.O.turni * S.O.n ? "finale" : "pronto"; if (S.fase === "finale") suoni.ok();
+      S.fase = S.turno >= S.O.turni * S.O.n ? "finale" : "pronto"; S.svelato = false;
     }
     else if (c === "punto" || c === "moneta") { const s = S.squadre[m.i], k = c === "punto" ? "punti" : "monete"; if (s) s[k] = Math.max(0, s[k] + (m.d > 0 ? 1 : -1)); }
     else if (c === "ricentra") return centro.invia({ t: "ricentra" }, "visore");
-    else if (c === "nuova") { S = nuova(S); disegno.vuota(); effetti.pulisci(); rotazione.azzera(); }
+    else if (c === "nuova") { S = nuova(S); archivio = vuoto(); conserva(); disegno.vuota(); effetti.pulisci(); rotazione.azzera(); }
     stato();
   }
   function daVisore(m) {
@@ -154,7 +168,7 @@ export function avvia(app) {
     else if (m.t === "finito") delete S.attivi[m.id];
     else if (m.t === "verdetto" && S.punti != null && S.O.pollici) { chiudiParola(m.ok); (m.ok ? suoni.ok : suoni.passa)(); }
     else if (m.t === "rivela" && S.parole[m.n]) {
-      const p = S.parole[m.n]; p.parola = m.parola;
+      const p = S.parole[m.n]; p.parola = m.parola; const q = archivio.g.findLast((x) => x.turno === S.turno && x.n === m.n); if (q) { q.parola = m.parola; conserva(); }
       if (S.fase === "gioco") mostraLampo(`<small>${p.ok ? "Indovinata!" : S.motivo === "tempo" ? "Tempo scaduto" : "Passata"}</small><strong>${testo(p.parola)}</strong>${p.ok ? `<em>+${p.punti}</em>` : ""}`, p.ok ? COLORI[sq()] : "#b9add6");
     }
     stato();
@@ -173,6 +187,7 @@ export function avvia(app) {
   }, 100);
   // tasti di riserva, se il telefono si scarica
   addEventListener("keydown", (e) => {
+    if (modo === "prova") { if (e.key === "Escape") comando({ c: "anteprimaFine" }); return; }
     const c = { i: "ok", p: "passa", " ": "pausa", Enter: S.fase === "attesa" ? "inizia" : "avanti" }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (c) { e.preventDefault(); comando({ c }); }
   });
@@ -223,7 +238,7 @@ export function avvia(app) {
   const render = new THREE.WebGLRenderer({ canvas: app.querySelector("#tela"), antialias: true });
   const scena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(38, 1, 0.05, 40); tingi = stanza(scena);
   const disegno = new Disegno(scena), effetti = new Effetti(scena, disegno.gruppo);
-  const misura = () => { render.setPixelRatio(Math.min(devicePixelRatio, 2)); render.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+  const misura = () => { render.setPixelRatio(Math.min(devicePixelRatio, 2)); render.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); finale?.misura(); };
   addEventListener("resize", misura); misura();
   // sagoma di chi disegna
   mat = new THREE.MeshLambertMaterial({ color: "#d9cff2", transparent: true, opacity: 0.35, depthWrite: false });
@@ -243,6 +258,7 @@ export function avvia(app) {
   const ansia = app.querySelector("#ansia"); let prima = performance.now(), battito = -1;
   render.setAnimationLoop(() => {
     const ora = performance.now(), dt = Math.min(0.1, (ora - prima) / 1000), k = 1 - Math.exp(-dt * 3); prima = ora;
+    if (finale?.attivo) { ansia.style.opacity = 0; finale.aggiorna(dt, render); return; }
     disegno.aggiorna(dt);
     { const g = disegno.gruppo, f = 1 - Math.exp(-dt * 16); g.position.lerp(rotazione.p, f); g.quaternion.slerp(rotazione.q, f); disegno.livella(); }
     disegno.scatola(box);
