@@ -54,7 +54,7 @@ export function avvia(app, codice) {
   function voce(v) {
     const x = bozza.O[v.k], fermo = v.fisso && S.fase !== "attesa";
     if (v.tipo === "scelta") return `<div class="voce larga"><span>${v.nome}${fermo ? " (si cambia a partita ferma)" : ""}</span><div class="tanti" style="--n:${v.valori.length}">${v.valori.map((z) => [].concat(z)).map(([z, s = z]) => `<button data-a="imposta" data-k="${v.k}" data-v="${z}" class="${z === x ? "scelto" : ""}" ${fermo ? "disabled" : ""}>${s}</button>`).join("")}</div></div>`;
-    if (v.tipo === "si") return `<div class="voce"><span>${v.nome}</span><button class="leva ${x ? "su" : ""}" data-a="imposta" data-k="${v.k}" data-v="${x ? 0 : 1}" role="switch" aria-checked="${!!x}" aria-label="${v.nome}"><i></i></button></div>`;
+    if (v.tipo === "si") return `<div class="voce ${v.k.startsWith("on_") ? "canchero" : ""}"><span>${v.k.startsWith("on_") ? ICONE[v.k.slice(3)] : ""}${v.nome}</span><button class="leva ${x ? "su" : ""}" data-a="imposta" data-k="${v.k}" data-v="${x ? 0 : 1}" role="switch" aria-checked="${!!x}" aria-label="${v.nome}"><i></i></button></div>`;
     return `<div class="voce"><span>${v.nome}</span><div class="conta"><button data-a="passo" data-k="${v.k}" data-d="-1" aria-label="Meno" ${x <= v.min ? "disabled" : ""}>−</button><b>${String(x).replace(".", ",")}${v.unita ? " " + v.unita : ""}</b><button data-a="passo" data-k="${v.k}" data-d="1" aria-label="Più" ${x >= v.max ? "disabled" : ""}>+</button></div></div>`;
   }
   function opzioniPagina() {

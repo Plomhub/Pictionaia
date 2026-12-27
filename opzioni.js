@@ -1,9 +1,9 @@
 // Dispetti e impostazioni: valori di partenza, limiti e testi. Usato da TV, telefoni e visore.
 // va tenuta uguale al numero ?v= in index.html: serve ad accorgersi se un dispositivo ha ancora la pagina vecchia
-export const VERSIONE = 17;
+export const VERSIONE = 18;
 export const DISPETTI = [
   { id: "colore", nome: "Colore impazzito", cosa: "Il colore cambia da solo", costo: 1, durata: 10 },
-  { id: "buco", nome: "Buco nel barattolo", cosa: "Il colore cola via finché non lo tappa", costo: 1, durata: 12, voce: "Durata di un pieno" },
+  { id: "buco", nome: "Buco nel barattolo", cosa: "Il colore cola via finché non lo tappa", costo: 1, durata: 12, voce: "Durata svuotamento" },
   { id: "furto", nome: "Furto di colori", cosa: "Sparisce metà dei colori", costo: 1 },
   { id: "piccione", nome: "Piccioni", cosa: "Arrivano in volo: uno sgancia", costo: 2, durata: 8 },
   { id: "incendio", nome: "Incendio", cosa: "Il disegno prende fuoco", costo: 3, durata: 10 },
@@ -21,7 +21,7 @@ export const SEZIONI = [
     num("turni", "Turni per squadra", 2, 1, 10),
     num("allarme", "Batticuore negli ultimi", 10, 0, 30, 1, "s") ] },
   { titolo: "Punti", voci: [num("p0", "Parola facile", 1, 1, 10), num("p1", "Parola media", 2, 1, 10), num("p2", "Parola difficile", 3, 1, 10)] },
-  { titolo: "Colore", voci: [num("pieno", "Metri di tratto con un pieno", 6.7, 1, 50, 1, "m"), num("immersioni", "Immersioni per il pieno", 4, 1, 10)] },
+  { titolo: "Colore", voci: [num("pieno", "Metri di tratto con un pieno", 6.7, 1, 50, 1, "m"), num("immersioni", "Immersioni per il pieno", 4, 1, 10), num("fondo", "Quanto va infilato l'indice", 7, 3, 9, 1, "cm")] },
   { titolo: "Cancheri", voci: [
     si("dispetti", "Cancheri attivi", 1),
     num("massimo", "Lanci per squadra, a ogni parola", 1, 1, 5),
@@ -33,7 +33,7 @@ export const SEZIONI = [
     num("svelti", "Velocità dei piccioni", 3, 1, 5),
     si("mirino", "Mirino contro i piccioni", 0) ] },
   { titolo: "I singoli cancheri", dispetti: true, voci: DISPETTI.flatMap((d) => [si("on_" + d.id, d.nome, 1), num("costo_" + d.id, "Costo", d.costo, 0, 10), ...(d.durata ? [num("dura_" + d.id, d.voce || "Durata", d.durata, 3, 60, 1, "s")] : [])]) },
-  { titolo: "Altro", voci: [si("aiuti", "Suggerimenti per chi disegna", 1), si("figura", "In TV si vede la testa di chi disegna", 0), num("pizzico", "Distanza delle dita per disegnare", 10, 6, 20, 1, "mm"), si("pollici", "Pollici su e giù per «Indovinata» e «Passa»", 1), si("oscilla", "In TV la vista gira intorno al disegno", 1), num("volume", "Volume dei suoni in TV", 5, 0, 10)] }
+  { titolo: "Altro", voci: [si("aiuti", "Suggerimenti per chi disegna", 1), si("figura", "In TV si vede la testa di chi disegna", 0), num("pizzico", "Distanza delle dita per disegnare", 8, 5, 20, 1, "mm"), si("pollici", "Pollici su e giù per «Indovinata» e «Passa»", 1), si("oscilla", "In TV la vista gira intorno al disegno", 1), num("volume", "Volume dei suoni in TV", 5, 0, 10)] }
 ];
 const VOCI = SEZIONI.flatMap((s) => s.voci);
 // Il batticuore degli ultimi secondi: forza della cornice rossa (0-1) e numero del battito.

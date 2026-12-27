@@ -100,3 +100,5 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--giallo); ou
 .tv .vecchia { position: absolute; left: 50%; bottom: 12vh; transform: translateX(-50%); background: #ffd23f; color: #1f1733; font-weight: 600; font-size: 2.6vh; border-radius: 3vh; padding: 1.2vh 3vh; white-space: nowrap; z-index: 5; }
 .nomi > div { display: grid; gap: 6px; min-width: 0; align-content: start; } .nomi input { width: 100%; box-sizing: border-box; min-width: 0; }
 .nomi .casella { background: none; padding: 6px 2px; gap: 9px; font-size: .92rem; font-weight: 500; line-height: 1.2; min-height: 44px; box-shadow: none; } .nomi .casella span { min-width: 0; overflow-wrap: anywhere; } .nomi .casella i { width: 26px; height: 26px; border-radius: 8px; }
+.voce.canchero > span { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: 600; color: var(--giallo); } .voce.canchero svg { width: 30px; height: 30px; flex: none; }
+.singoli .voce.canchero { margin-top: 10px; padding-top: 14px; } .singoli .voce:not(.canchero) { padding-left: 40px; } .singoli .voce:not(.canchero) > span { color: var(--tenue); font-size: .95rem; }

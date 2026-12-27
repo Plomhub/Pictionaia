@@ -94,7 +94,7 @@ export function avvia(app) {
     if (id === "furto") S.rubati.push(...liberi.filter((i) => i).slice(0, Math.floor(liberi.length / 2))); // il bianco non si ruba mai
     else if (id === "furtotutto") S.rubati = [...Array(TUTTI).keys()].slice(1);
     else if (id === "fulmine") { S.fulmine = true; S.rubati = [...Array(TUTTI).keys()].slice(1); delete S.attivi.colore; if (avatar.dati) effetti.colpisci(v3.fromArray(avatar.dati.p).clone().add(new THREE.Vector3(0, -0.35, 0))); rilancia(bagliore); }
-    else S.attivi[id] = id === "colore" ? S.O.dura_colore * 1000 : id === "buco" ? 30000 + S.O.dura_buco * 1000 : 30000; // gli altri li chiude il visore; il tempo qui è solo una sicurezza
+    else S.attivi[id] = id === "colore" ? S.O.dura_colore * 1000 : id === "fuga" ? 120000 : id === "buco" ? 30000 + S.O.dura_buco * 1000 : 30000; // gli altri li chiude il visore; il tempo qui è solo una sicurezza
     colpi[id](); colpo.style.setProperty("--c", COLORI[g.squadra]); colpo.innerHTML = `${ICONE[id]}<div><b>${d.nome}</b><span>${testo(g.nome)}, ${testo(s.nome)}</span></div>`; rilancia(colpo);
     centro.invia({ t: "dispetto", id, da: s.nome }, "visore");
   }

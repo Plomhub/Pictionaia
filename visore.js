@@ -9,7 +9,7 @@ import { Effetti, pew, soffio, tuono, thwip, passetti } from "./effetti.js";
 
 const TINTE = ["#ffffff", "#ffd23f", "#ff8c42", "#f0413e", "#ff7ec8", "#a66bff", "#3f7cff", "#4fd8ff", "#3fce6a", "#9a6238", "#ffc9a0", "#0d0a14"];
 const NERO = 11; // ha un filo chiaro attorno, altrimenti sullo sfondo scuro non si vede
-const FONDO = 0.05; // quanto deve scendere il dito: 3 cm sotto il bordo del barattolo, che è a 0,082
+const BORDO = 0.082; // altezza del bordo del barattolo; il pugno comincia circa 4,5 cm più sotto
 const GOMMA = 0.016, PIENO = 0.8;
 const SPESSORI = [0.004, 0.009, 0.02];
 const LIVELLI = ["facili", "medie", "difficili"];
@@ -156,11 +156,11 @@ export async function avvia(app, codice) {
       annuncia(n === 1 ? "Un piccione in arrivo! Sparagli" : `${["", "", "Due", "Tre", "Quattro", "Cinque", "Sei"][n]} piccioni in arrivo! Sparagli`, 4500, n === 1 ? "Piccione!" : "Piccioni!"); suono(330, 280, 0.35, 0.3);
     }
   }
-  // --- la fuga: al disegno spuntano le gambe e corre via; se non lo si riprende, torna da solo
+  // --- la fuga: al disegno spuntano le gambe e corre via; se non lo si cattura torna da solo, se lo si cattura va tirato a sé
   function scappa() {
     if (!disegno.tratti.size) return finitoDispetto("fuga"); fineTratto(); gesto = giro = manico = dritta = null; const b = disegno.ingombro(new THREE.Box3()), g = disegno.gruppo, c = b.getCenter(new THREE.Vector3()), m = b.getSize(new THREE.Vector3());
     fuga = { t: 0, fase: "via", da: g.position.clone(), c, sotto: Math.max(0.24, c.y - m.y / 2), largo: Math.min(0.11, Math.max(0.03, Math.hypot(m.x, m.z) * 0.18)), raggio: Math.max(0.16, m.length() / 2), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(testaQ).setY(0).normalize(), s: 0, f: 0, inviato: 1, scosse: 0, verso: 0, estremo: null, ultima: 0, k: 0 };
-    annuncia("Scappa! Mano da ragno e scuotila", 5000, "Scappa!"); suono(500, 950, 0.25, 0.25); if (audio) passetti(audio, audio.destination, 0.5);
+    annuncia("Scappa! Mano da ragno, scuotila e tira", 5000, "Scappa!"); suono(500, 950, 0.25, 0.25); if (audio) passetti(audio, audio.destination, 0.5);
   }
   function fineFuga() { if (!fuga) return; const p = fuga.da; disegno.poni(p.x, p.y, p.z); fuga = null; mosso = true; effetti.corri(null); effetti.tessi(null); filo.invia({ t: "gambe", d: null }); filo.invia({ t: "tela", da: null }); finitoDispetto("fuga"); }
   function accendi() { // due o tre focolai, il più possibile lontani tra loro
@@ -281,7 +281,7 @@ export async function avvia(app, codice) {
     const i = punto(m, "index-finger-phalanx-proximal", t.A), g = punto(m, "pinky-finger-phalanx-proximal", TV0), c = punto(m, "middle-finger-phalanx-proximal", t.C), w = punto(m, "wrist", TV1); t.ok = !!(i && g && c && w); if (!t.ok) return t;
     t.F.copy(c).sub(w); t.A.sub(g).normalize(); t.F.addScaledVector(t.A, -t.F.dot(t.A)).normalize(); t.W.crossVectors(t.F, t.A).multiplyScalar(m.lato === "left" ? 1 : -1); t.C.addScaledVector(t.W, 0.03).addScaledVector(t.F, -0.004);
     TV0.copy(testa).sub(t.C).setY(0).normalize(); t.palmo = t.W.dot(TV0); t.dita = t.F.dot(TV0); // 1 = rivolto verso chi gioca
-    t.viso = Math.max(t.palmo, t.W.dot(TV0.copy(testa).sub(t.C).normalize())); // come palmo, ma vale anche se la mano è sotto gli occhi e guarda in su verso il viso
+    TV0.copy(testa).sub(t.C).normalize(); t.occhi = t.W.dot(TV0); t.ditaOcchi = t.F.dot(TV0); t.viso = Math.max(t.palmo, t.occhi); // come palmo, ma vale anche se la mano è sotto gli occhi e guarda in su verso il viso
     return t;
   }
 
@@ -345,6 +345,17 @@ export async function avvia(app, codice) {
       g.matrix.decompose(g.position, g.quaternion, g.scale); g.visible = true; g.matrixWorldNeedsUpdate = true;
     }
     f.palmo.copy(centro.position);
+  }
+  // Pizzico: 1 = premuto. Parte quando le dita si toccano (distanza scelta nelle impostazioni) o quando si sono appena chiuse e si fermano a un soffio da lì.
+  // Lungo la linea dello sguardo il visore misura male, quindi in quella direzione la distanza pesa meno. Una volta partito, non si stacca per un'incertezza di un attimo.
+  const PA = new THREE.Vector3(), PB = new THREE.Vector3();
+  function pinza(m, tocco, extra, dt) {
+    const s = m.pz ??= { prima: 1, alto: 0, apre: 0, persa: 0 }, era = m.premuto; if (!m.viste) { s.persa += dt; s.prima = 1; return era && s.persa < 0.15 ? 1 : 0; } s.persa = 0;
+    punto(m, "thumb-tip", PA); punto(m, "index-finger-tip", PB); PB.sub(PA); const z = PB.dot(PA.sub(testa).normalize()), d = Math.sqrt(Math.max(0, PB.lengthSq() - z * z) + z * z * 0.36), v = (d - s.prima) / Math.max(dt, 0.001);
+    s.prima = d; s.alto = Math.max(d, s.alto - dt * 0.06);
+    if (era) { s.apre = d > tocco + 0.009 + extra ? s.apre + dt : 0; return d > tocco + 0.017 + extra || s.apre > 0.08 ? 0 : 1; }
+    s.apre = 0; const visto = (m.input.gamepad?.buttons?.[0]?.value || 0) > 0.95; // anche il visore pensa che sia un pizzico
+    return d < tocco || (d < tocco + 0.003 && v > -0.02 && s.alto > d + 0.015) || (visto && d < tocco + 0.004) ? 1 : 0;
   }
   // regge il barattolo: medio, anulare e mignolo piegati. Per lasciarlo la mano si deve aprire in modo evidente
   function controllaPresa(m, dt) {
@@ -481,6 +492,20 @@ export async function avvia(app, codice) {
   // rotazione libera: di lato gira, in su e in giù inclina, girando il polso ruota sul piano di chi guarda
   const QM = new THREE.Quaternion(), QF = new THREE.Quaternion(), M1 = new THREE.Vector3(), M2 = new THREE.Vector3(), SALE = new THREE.Vector3(0, 1, 0), liscio = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
   function prendi(p, sguardo) { const a = new THREE.Vector3(0, 0, -1).applyQuaternion(sguardo).setY(0).normalize(); manico = { da: p.clone(), p: p.clone(), q: null, avanti: a, destra: new THREE.Vector3(-a.z, 0, a.x), modo: null, polso: 0, mL: 0, mS: 0, c: disegno.gruppo.localToWorld(disegno.scatola(new THREE.Box3()).getCenter(new THREE.Vector3())) }; }
+  function portaColPalmo(t, ora, dt) {
+    disegno.gruppo.localToWorld(disegno.scatola(scatola).getCenter(centroD)); V2.copy(t.C).addScaledVector(t.F, -0.03).sub(testa); const r = V2.length(); if (r < 0.05) return; V2.divideScalar(r);
+    const cade = (t.C.y - (giro.quota ?? t.C.y)) / Math.max(dt, 0.001); giro.quota = t.C.y; giro.cala = (giro.cala || 0) + (cade - (giro.cala || 0)) * (1 - Math.exp(-dt * 25)); // velocità verso l'alto o il basso
+    if (giro.cala < -0.6) { const s = giro.ancora?.storia; if (s) { molla(); s.length = 0; s.push({ t: ora, p: disegno.gruppo.position.clone() }); giro.ancora.ferma = true; } return; } // la mano si sta abbassando: il gesto è finito, il disegno non la segue
+    if (giro.ancora?.ferma) return;
+    const a = giro.ancora ??= { r, v: V2.clone(), dist: centroD.distanceTo(testa), scarto: centroD.clone().sub(testa).addScaledVector(V2, -centroD.distanceTo(testa)), storia: [] };
+    a.v.lerp(V2, 1 - Math.exp(-dt * 12)).normalize(); const prima = a.r; a.r += (r - a.r) * (1 - Math.exp(-dt * 18)); const d = a.r - prima, svelto = Math.min(1, Math.abs(d) / Math.max(dt, 0.001) / 0.5), passo = d * (2.5 + 3 * svelto); // più la mano è veloce, più rende
+    const svelta = Math.abs(passo) + 2.5 * dt, arrivo = Math.min(5, Math.max(0.45, a.dist + passo)); a.dist += Math.min(svelta, Math.max(-svelta, arrivo - a.dist));
+    a.scarto.multiplyScalar(Math.exp(-dt / 0.3)); // all'inizio scivola dolcemente fino al centro del palmo
+    V1.copy(testa).addScaledVector(a.v, a.dist).add(a.scarto); V1.y = Math.min(testa.y + 1.3, Math.max(0.3, V1.y));
+    a.storia.push({ t: ora, p: disegno.gruppo.position.clone() }); while (a.storia.length > 1 && ora - a.storia[0].t > 400) a.storia.shift(); disegno.sposta(V1.sub(centroD)); mosso = true;
+  }
+  // quando si abbassa la mano gli ultimi istanti non contano, altrimenti il disegno la seguirebbe verso il basso
+  function molla() { const s = giro?.ancora?.storia; if (!s?.length || fuga) return; const fine = s.at(-1).t; let x = s[0]; for (const y of s) if (y.t <= fine - 130) x = y; disegno.poni(x.p.x, x.p.y, x.p.z); mosso = true; }
   function giraConLaMano(p, q, dt) {
     const m = manico, k = 1 - Math.exp(-dt * 18); m.q ??= q.clone(); M1.copy(m.p); m.p.lerp(p, k); M1.subVectors(m.p, M1); QF.copy(m.q).invert(); m.q.slerp(q, k); QF.premultiply(m.q); if (QF.w < 0) QF.set(-QF.x, -QF.y, -QF.z, -QF.w);
     const torce = 2 * Math.atan2(M2.set(QF.x, QF.y, QF.z).dot(m.avanti), QF.w); if (M1.length() > 0.2 || Math.abs(torce) > 0.6) return; m.polso += torce;
@@ -494,7 +519,7 @@ export async function avvia(app, codice) {
     disegno.ruota(m.c, QM); mosso = true;
   }
 
-  let prima = 0, inviato = 0, attesaGiro = 0, toccato = false, ultimoPan = null, fuori = 0, intinto = false, onda = 0, schizzo = 0, versoSe = false, fatto = false, nato = 0, chiusaDa = 0, verdetto = { v: 0, t: 0, fatto: false }, ticTinta = 0, passate = new Map();
+  let prima = 0, inviato = 0, attesaGiro = 0, toccato = false, ultimoPan = null, fuori = 0, intinto = false, onda = 0, schizzo = 0, versoSe = false, fatto = false, nato = 0, atteso = false, verdetto = { v: 0, t: 0, fatto: false }, ticTinta = 0, passate = new Map();
   render.setAnimationLoop((ora, quadro) => {
     if (!render.xr.isPresenting) return;
     const dt = Math.min(0.1, (ora - prima) / 1000); prima = ora;
@@ -534,8 +559,8 @@ export async function avvia(app, codice) {
       // intingere: la punta dell'indice (o della penna) scende nella bocca della tanica
       let inTanica = false, dTanica = 9;
       if (tanica.visible && (!mano || penna.viste)) {
-        const q = tanica.worldToLocal(V1.copy(mano ? penna.indice : penna.punta.getWorldPosition(V2))), lato = Math.hypot(q.x, q.z); dTanica = Math.hypot(lato, q.y - 0.075); inTanica = lato < 0.055 && q.y > -0.03 && q.y < 0.15;
-        if (!intinto && !attivo && lato < 0.038 && q.y < FONDO && q.y > -0.02) { intinto = true; if (bucato) { bucato = false; finitoDispetto("buco"); annuncia("Buco tappato!", 1800); } if (colore < 1) { colore = Math.min(1, colore + 1 / (S?.O.immersioni || 4)); onda = 1; suono(260 + colore * 260, 620 + colore * 500, 0.14); vibra(penna, 0.6, 50); } }
+        const q = tanica.worldToLocal(V1.copy(mano ? penna.indice : penna.punta.getWorldPosition(V2))), lato = Math.hypot(q.x, q.z); dTanica = Math.hypot(lato, q.y - 0.075); inTanica = lato < 0.055 && q.y > -0.05 && q.y < 0.15;
+        if (!intinto && !attivo && lato < 0.038 && q.y < BORDO - (S?.O.fondo || 7) / 100 && q.y > -0.045) { intinto = true; if (bucato) { bucato = false; finitoDispetto("buco"); annuncia("Buco tappato!", 1800); } if (colore < 1) { colore = Math.min(1, colore + 1 / (S?.O.immersioni || 4)); onda = 1; suono(260 + colore * 260, 620 + colore * 500, 0.14); vibra(penna, 0.6, 50); } }
         else if (intinto && (lato > 0.052 || q.y > 0.094)) intinto = false;
       } else intinto = false;
       const LX = pan === mini ? 0.13 : 0.2, LY = pan.alto;
@@ -551,17 +576,17 @@ export async function avvia(app, codice) {
         if (h) { pann = p; tasto = p.trova(h.uv); penna.linea.visible = true; penna.linea.scale.z = h.distance; }
       }
       for (const p of [tavolozza, mini, grande]) { const id = p === pann ? tasto?.id ?? null : null; if (id !== p.sopra) { p.sopra = id; if (id) vibra(penna, 0.15, 12); } }
-      const chiusa = mano && penna.viste && pugno(penna); chiusaDa = chiusa ? chiusaDa + dt : 0; if (chiusa && attivo) { const t = attivo; if (ora - nato < 350) { fineTratto(); togli(t); } else if (chiusaDa > 0.2) fineTratto(); }
+      const chiusa = mano && penna.viste && pugno(penna) && dritto(penna, "index") < 0.55; if (chiusa && attivo && ora - nato < 350) { const t = attivo; fineTratto(); togli(t); }
       // il tasto Ruota tenuto premuto si riempie: quando è pieno raddrizza, se si lascia prima vale come tocco
       if (tieni) {
         const resta = pann === tavolozza && tasto?.id === "r" && (vicino ? toccato : penna.premuto);
         if (!resta) { if (!tieni.fatto) cambiaRuota(); tieni = null; } else if (!tieni.fatto && (tieni.t += dt) >= PIENO) { tieni.fatto = true; raddrizza(); vibra(penna, 0.7, 60); }
       }
-      const tocco = ruota || (pann && !attivo && !gesto) ? 0.016 : (S?.O.pizzico || 10) / 1000;
-      const b = mano ? [] : penna.input.gamepad?.buttons || [], g = !mano ? b[0]?.value || 0 : !penna.viste ? 0 : penna.stretta < tocco ? 1 : penna.stretta < tocco + (manico ? 0.014 : 0.007) ? 0.35 : 0, era = penna.premuto; penna.premuto = era ? g > 0.25 : g > 0.45;
+      const tocco = ruota || (pann && !attivo && !gesto) ? 0.016 : (S?.O.pizzico || 8) / 1000;
+      const b = mano ? [] : penna.input.gamepad?.buttons || [], g = !mano ? b[0]?.value || 0 : pinza(penna, tocco, manico ? 0.005 : 0, dt), era = penna.premuto; penna.premuto = era ? g > 0.25 : g > 0.45;
       penna.punta.getWorldPosition(P); PL.copy(P); disegno.gruppo.worldToLocal(PL);
       // con il palmo o le dita rivolti verso di sé non si disegna: è la posizione del menu del visore
-      if (mano) { const t = telaio(penna); versoSe = t.ok && (t.palmo > (versoSe ? 0.35 : 0.5) || t.dita > (versoSe ? 0.35 : 0.5)); } else versoSe = false;
+      if (mano) { const t = telaio(penna); versoSe = t.ok && (t.occhi > (versoSe ? 0.75 : 0.85) || t.ditaOcchi > (versoSe ? 0.6 : 0.7)); } // conta solo per far partire un tratto: quelli già iniziati non si interrompono else versoSe = false;
       // gesti: palmo aperto in avanti = allontana e avvicina; barattolo pompato tre volte = acqua; dito medio = scatto d'artista
       const vicinoTav = (pan.mesh.visible && P.distanceTo(pan.mesh.position) < 0.22) || dTanica < 0.15, puo = disegna && !attivo && !gesto && !manico && disegno.tratti.size > 0;
       let vuole = !puo || verdetto.v ? null : mano ? (penna.viste && penna.telaio.ok ? gestoMano(penna, giro?.tipo) : null) : (penna.input.gamepad?.buttons[1]?.value || 0) > 0.5 ? "gira" : null;
@@ -569,11 +594,11 @@ export async function avvia(app, codice) {
       if (vuole !== "medio") fatto = false;
       // il barattolo compare solo se la mano resta un attimo nello stesso punto (il tremolio non conta)
       const quiC = mano && penna.telaio?.ok ? penna.telaio.C : null; let ferma = true; if (quiC && ultimaC.distanceTo(quiC) > 0.035) { ultimaC.copy(quiC); ferma = false; }
-      if (giro?.tipo === "pompa" && vuole !== "pompa" && penna.premuto && !giro.colpi) giro = null; // si vuole disegnare o ruotare, non versare
+      if (mano && giro && vuole !== giro.tipo && penna.premuto) { molla(); giro = null; } // un pizzico vuol dire disegnare o ruotare: chiude subito gli altri gesti
       attesaGiro = vuole === (giro?.tipo ?? null) || (vuole === "medio" && fatto) ? 0 : attesaGiro + dt;
       if (vuole === "pompa" && !giro && !ferma) attesaGiro = 0;
       if (attesaGiro > (!mano ? 0 : giro ? (giro.tipo === "pompa" ? 0.5 : 0.3) : vuole === "medio" ? 0.45 : vuole === "pompa" ? (ruota && !fuochi ? 0.6 : 0.3) : 0.2)) {
-        attesaGiro = 0; if (giro) mosso = true; giro = null;
+        attesaGiro = 0; if (giro) mosso = true; molla(); giro = null;
         if (vuole === "medio") { fatto = true; scatto(); } else if (vuole) { D.set(0, 0, -1).applyQuaternion(testaQ).setY(0).normalize(); giro = { tipo: vuole, avanti: D.clone(), colpi: 0, verso: 0, estremo: null, quando: ora, mano: new THREE.Vector3().copy(mano ? punto(penna, "index-finger-phalanx-proximal", V1) || P : O) }; vibra(penna); }
       }
       if (giro && (!disegna || !disegno.tratti.size)) giro = null;
@@ -586,7 +611,8 @@ export async function avvia(app, codice) {
         if (giro.verso >= 0 ? passo < -0.04 : passo > 0.04) { giro.verso = passo < 0 ? -1 : 1; giro.estremo = s; giro.quando = ora; schizzo = 1; if (giro.verso > 0) giro.colpi++; if (giro.colpi < 3) fruscio(0.16, 0.12); }
         if (ora - giro.quando > 2000) { giro.colpi = 0; giro.verso = 0; giro.estremo = s; giro.quando = ora; }
         if (giro.colpi >= 3) { getta(secchio.localToWorld(V2.set(0, 0.08, 0))); giro = null; secchio.visible = false; }
-      } else if (giro || sx || sy) {
+      } else if (giro?.tipo === "spingi") { if (vuole === "spingi") portaColPalmo(penna.telaio, ora, dt); }
+      else if (giro || sx || sy) {
         disegno.gruppo.localToWorld(disegno.scatola(scatola).getCenter(centroD));
         // "avanti" e "destra" (D) dipendono dallo sguardo all'inizio del gesto, non da dove è finito il disegno
         if (giro) giro.avanti.lerp(V1.set(0, 0, -1).applyQuaternion(testaQ).setY(0).normalize(), 1 - Math.exp(-dt * 3)).normalize(); // se ci si gira durante il gesto, la direzione segue
@@ -595,7 +621,6 @@ export async function avvia(app, codice) {
         if (ora2) {
           V2.copy(giro.mano); giro.mano.lerp(ora2, 1 - Math.exp(-dt * 18)); const d = V2.subVectors(giro.mano, V2), svelto = Math.min(1, d.length() / Math.max(dt, 0.001) / 0.5); // più la mano è veloce, più rende: con calma si è precisi
           if (giro.tipo === "gira") { if (d.length() < 0.2) angolo += d.dot(D) * (15 + 6 * svelto); }
-          else if (vuole === "spingi" && d.length() < 0.2) passo += d.dot(avanti) * (2.5 + 3 * svelto);
         }
         if (angolo) disegno.gira(centroD, angolo);
         if (passo) { // il disegno si allontana lungo la linea che lo unisce agli occhi, così nella vista non si sposta di lato
@@ -614,14 +639,15 @@ export async function avvia(app, codice) {
       }
       cerchio.visible = !!((giro && giro.tipo !== "pompa") || sx || sy || (ruota && disegna && !fuga));
       if (cerchio.visible) { disegno.ingombro(scatola); scatola.getSize(V2); const largo = Math.max(0.15, Math.hypot(V2.x, V2.z) / 2 + 0.05); scatola.getCenter(cerchio.position); cerchio.position.y = scatola.min.y - 0.03; cerchio.scale.set(largo, 1, largo); cerchio.material.opacity = manico || giro ? 0.55 : 0.28; }
-      if (giro) { penna.linea.visible = false; penna.punta.visible = false; } else penna.punta.visible = !versoSe;
+      if (giro) { penna.linea.visible = false; penna.punta.visible = false; } else penna.punta.visible = !versoSe || penna.premuto;
+      if (!penna.premuto) atteso = false; else if (!era && versoSe) atteso = true; // pizzico tenuto: il tratto parte appena la mano è girata bene
       if (giro || verdetto.v || (bersaglio() && mano && pistola(penna).ok)) { /* mentre si fa un gesto non si disegna */ }
-      else if (penna.premuto && !era && !chiusa && !(bersaglio() && !mano && spara(mirato(O, D)))) {
+      else if (penna.premuto && (!era || (atteso && !versoSe)) && !chiusa && !(bersaglio() && !mano && spara(mirato(O, D)))) {
         if (pann) { if (tasto && !vicino) { vibra(penna, 0.6, 35); tasto.azione(); } }
-        else if (disegna && !inTanica && !versoSe) ruota ? (!fuga && !dritta && prendi(mano && punto(penna, "middle-finger-phalanx-proximal", V1) || O, testaQ), vibra(penna, 0.4, 25)) : gomma ? (gesto = {}) : (nato = ora, iniziaTratto(PL));
-      } else if (penna.premuto && disegna) { if (attivo) continua(PL, dt); }
-      if (gesto && penna.premuto && !versoSe) { if (cancellaVicino(PL, gesto)) vibra(penna, 0.5, 40); }
-      if ((!penna.premuto || !disegna || versoSe) && attivo) fineTratto();
+        else if (disegna && !inTanica && !versoSe && !((atteso = false))) ruota ? (!fuga && !dritta && prendi(mano && punto(penna, "middle-finger-phalanx-proximal", V1) || O, testaQ), vibra(penna, 0.4, 25)) : gomma ? (gesto = {}) : (nato = ora, iniziaTratto(PL));
+      } else if (penna.premuto && disegna) { if (attivo && (!mano || penna.viste)) continua(PL, dt); }
+      if (gesto && penna.premuto) { if (cancellaVicino(PL, gesto)) vibra(penna, 0.5, 40); }
+      if ((!penna.premuto || !disegna) && attivo) fineTratto();
       if (!penna.premuto && gesto) gesto = null;
       const giu = (i) => { const x = !!b[i]?.pressed, y = penna.su[i]; penna.su[i] = x; return x && !y; };
       if (giu(5) && disegna && !ruota) { gomma = !gomma; vibra(penna); }
@@ -695,7 +721,12 @@ export async function avvia(app, codice) {
     if (fuga && !fermo) {
       const g = fuga, corre = g.fase === "via" && g.t > 0.9; g.t += dt; g.k = Math.min(1, g.t / 0.5); let y = Math.atan2(g.dir.x, g.dir.z) - (g.fase === "via" ? Math.cos(g.t * 2.1) * 0.75 * Math.min(1, g.t) : 0);
       if (corre) { g.s += dt * Math.min(3.6, 0.8 + (g.t - 0.9) * 2.6) * Math.max(0, 1 - g.s / 7.6); g.f += dt * 15; } else if (g.fase === "via") g.f += dt * 5;
-      if (g.fase === "torna" || g.fase === "tirato") { y += g.fase === "torna" ? Math.PI : 0; g.f += dt * 17; g.s = Math.max(0, g.s - dt * (g.fase === "torna" ? 7 : 11)); }
+      if (g.fase === "torna") { y += Math.PI; g.f += dt * 17; g.s = Math.max(0, g.s - dt * 7); }
+      if (g.fase === "tirato") { // resta dov'è e scalcia: ogni volta che la mano si avvicina al corpo, il filo si accorcia
+        g.f += dt * 9; const p = penna && (penna.input.hand ? (penna.telaio?.ok ? DY.copy(penna.telaio.C) : null) : penna.raggio.getWorldPosition(DY));
+        if (p) { const q = p.sub(testa).dot(g.dir); g.capo ??= q; if (q > g.capo) g.capo = q; else if (q < g.capo - 0.025) { g.meta -= (g.capo - 0.025 - q) * g.forza; g.capo = q + 0.025; if (g.meta < g.suono - 0.35) { g.suono = g.meta; soffio(audio, audio?.destination, 0.08, 0.2, 900, 1700); vibra(penna, 0.5, 30); } } }
+        if (g.meta < 0.12) g.meta = 0; g.s = Math.max(0, g.s + (g.meta - g.s) * (1 - Math.exp(-dt * 10))); if (!g.meta && g.s < 0.03) g.s = 0;
+      }
       const zig = g.fase === "via" ? Math.sin(g.t * 2.1) * Math.min(0.5, g.s * 0.12) : 0, salto = Math.abs(Math.sin(g.f)) * 0.045 * g.k; DX.copy(g.da).addScaledVector(g.dir, g.s); DX.x += -g.dir.z * zig; DX.z += g.dir.x * zig; DX.y += salto; disegno.poni(DX.x, DX.y, DX.z); mosso = true;
       DP.copy(g.c).add(DX).sub(g.da); const dati = { x: tre(DP.x), z: tre(DP.z), h: tre(g.sotto + salto), l: g.largo, y: tre(y), f: tre(g.f), k: tre(g.k) }; effetti.corri(dati); // DP: centro del disegno adesso
       // la ragnatela: mano da ragno scossa avanti e indietro
@@ -706,12 +737,12 @@ export async function avvia(app, codice) {
       } else if (g.fase === "via" && g.ultima && adesso - g.ultima > 900) { g.scosse = 0; g.verso = 0; g.estremo = null; g.ultima = 0; }
       if (g.fase === "via" && (g.scosse >= 4 || (penna && !nuda && penna.input.gamepad?.buttons[1]?.pressed)) && g.t > 0.6) { g.fase = "lancio"; g.t2 = 0; if (audio) thwip(audio, audio.destination, 0.6); }
       if (g.fase === "lancio" || g.fase === "tirato") {
-        g.t2 += dt; const k = Math.min(1, g.t2 / 0.35); if (nuda && penna?.telaio?.ok) DY.copy(penna.telaio.C); else if (penna) penna.raggio.getWorldPosition(DY); effetti.tessi(DY, DP, k, g.raggio * 1.15); if (k === 1 && g.fase === "lancio") { g.fase = "tirato"; annuncia("Preso al volo!", 1800); }
+        g.t2 += dt; const k = Math.min(1, g.t2 / 0.35); if (nuda && penna?.telaio?.ok) DY.copy(penna.telaio.C); else if (penna) penna.raggio.getWorldPosition(DY); effetti.tessi(DY, DP, k, g.raggio * 1.15); if (k === 1 && g.fase === "lancio") { g.fase = "tirato"; g.meta = g.suono = g.s; g.forza = Math.max(1, g.s / 0.4); annuncia("Preso! Ora tiralo a te", 6000, "Preso!"); } // in tutto 40 cm di mano, anche in più strattoni
         if (g.inviato + dt > 0.05) filo.invia({ t: "tela", da: DY.toArray().map(tre), a: DP.toArray().map(tre), k: tre(k), r: tre(g.raggio * 1.15) });
       }
       if ((g.inviato += dt) > 0.05) { g.inviato = 0; filo.invia({ t: "gambe", d: dati }); }
       if (g.fase === "via" && g.t > S.O.dura_fuga) { g.fase = "torna"; annuncia("Torna indietro da solo…", 1800); }
-      if ((g.fase === "torna" || g.fase === "tirato") && g.s <= 0) fineFuga();
+      if ((g.fase === "torna" || g.fase === "tirato") && g.s <= 0) { if (g.fase === "tirato") annuncia("Recuperato!", 1500); fineFuga(); }
     }
     // la popò: cola, poi svanisce da sola o si pulisce passando la mano davanti agli occhi
     if (cacca && !fermo) {
