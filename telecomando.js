@@ -3,6 +3,7 @@ import { Filo, leggi, salva } from "./rete.js";
 import { chiediCodice } from "./gioco.js";
 import { COLORI, conA, conArticolo } from "./squadre.js";
 import { VERSIONE, DISPETTI, SEZIONI, ICONE, ripulisci } from "./opzioni.js";
+import { vendetta } from "./vendetta.js";
 import { festeggia } from "./coriandoli.js";
 const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const orario = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -14,7 +15,7 @@ export function avvia(app, codice) {
   sveglio(); document.addEventListener("visibilitychange", () => !document.hidden && sveglio());
   const cmd = (c, m) => filo.invia({ t: "cmd", c, ...m });
   const ciao = () => { salva("giocatore", io); if (io.nome && io.org !== undefined) filo.invia({ t: "ciao", ...io }); };
-  const filo = new Filo(codice, "tel", { stato: (s) => { rete = s; if (s === "collegato") ciao(); mostra(); }, messaggio: (m) => { if (m.t === "stato") { if (m.S.fase === "finale" && S?.fase !== "finale" && !(S && diversa())) { pagina = "gioco"; bozza = null; } S = m.S; capo = m.capodanno || null; prova = m.anteprima?.a === io.id ? m.anteprima : null; if (!prova) vistaProva = 0; vecchia = m.ver !== VERSIONE; visore = m.visore; gioc = m.gioc || []; mostra(); } } });
+  const filo = new Filo(codice, "tel", { stato: (s) => { rete = s; if (s === "collegato") ciao(); mostra(); }, messaggio: (m) => { if (m.t === "vendetta" && S && dentro() && !capo && (m.a ? m.a === io.id : m.sq === io.squadra)) vendetta(m, () => m.a || cmd("rubata", { id: m.id })); if (m.t === "stato") { if (m.S.fase === "finale" && S?.fase !== "finale" && !(S && diversa())) { pagina = "gioco"; bozza = null; } S = m.S; capo = m.capodanno || null; prova = m.anteprima?.a === io.id ? m.anteprima : null; if (!prova) vistaProva = 0; vecchia = m.ver !== VERSIONE; visore = m.visore; gioc = m.gioc || []; mostra(); } } });
 
   const dentro = () => io.nome && io.org !== undefined && io.squadra != null && io.squadra < S.O.n;
   const aSq = (i) => testo(conA(S.squadre[i])), nomeSq = (i) => testo(S.squadre[i].nome), squadre = () => S.squadre.slice(0, S.O.n);
@@ -90,7 +91,7 @@ export function avvia(app, codice) {
       <section class="gruppo"><h2>Prova il finale</h2><p>Parte sulla TV e su questo telefono, con tre squadre e punteggi inventati. Non tocca la partita.</p><button data-c="anteprima" ${g ? "disabled" : ""}>${g ? "Finite prima il turno" : "Fai partire il finale"}</button></section>
       <section class="gruppo"><h2>Capodanno</h2>${voce({ k: "mezzanotte", nome: "Conto alla rovescia da solo a mezzanotte", tipo: "si" })}<p>Il 31 dicembre, nell'ultimo minuto, la partita va in pausa e parte in TV e su tutti i telefoni.</p><button data-c="capodanno">Fallo partire adesso (10 secondi)</button></section>
       <section class="gruppo"><h2>Nomi delle squadre</h2><div class="nomi">${bozza.nomi.slice(0, bozza.O.n).map((n, i) => `<div><input data-campo="squadra" data-i="${i}" maxlength="16" style="--c:${COLORI[i]}" aria-label="Nome squadra ${i + 1}" value="${testo(n)}"><button class="casella ${bozza.plurali[i] ? "su" : ""}" data-a="plurale" data-i="${i}" role="checkbox" aria-checked="${bozza.plurali[i]}"><i></i><span>«Tocca ${testo(conA({ nome: n.trim() || "…", plurale: true }))}»</span></button></div>`).join("")}</div><p>Spunta la casella se il nome è plurale.</p></section>
-      ${SEZIONI.map((s) => `<section class="gruppo ${s.dispetti ? "singoli" : ""}"><h2>${s.titolo}</h2>${s.voci.filter((v) => !s.dispetti || v.tipo === "si" || bozza.O["on_" + v.k.split("_")[1]]).map((v) => voce(v.k === "durata" && !bozza.O.parole ? { ...v, nome: "Secondi per turno" } : v)).join("")}</section>`).join("")}
+      ${SEZIONI.map((s) => `<section class="gruppo ${s.dispetti ? "singoli" : ""}"><h2>${s.titolo}</h2>${s.voci.filter((v) => !s.dispetti || v.tipo === "si" || bozza.O["on_" + v.k.split("_")[1]]).map((v) => voce(v.k === "durata" && !bozza.O.parole ? { ...v, nome: "Secondi per turno" } : v)).join("")}${s.dito ? `<p>Dopo un canchero, a chi disegna compare un cerchio: se tiene alzato il dito medio, si vendica sui telefoni di chi l'ha lanciato. Vale per buco, piccioni, incendio e fuga. Furti, colore impazzito e fulmine non danno la vendetta.</p><div class="due"><button data-c="provaDito" data-i="0">Prova i piccioni</button><button data-c="provaDito" data-i="1">Prova le mani</button></div><p>Partono solo su questo telefono, con le impostazioni già salvate, e non tolgono monete.</p>` : ""}</section>`).join("")}
       <section class="gruppo"><button data-a="base">Rimetti i valori di partenza</button>${S.fase !== "attesa" ? `<button class="rischio" data-a="fine">Interrompi la partita</button>` : ""}<button class="filo" data-a="codice">Cambia codice della TV</button></section>
       <div class="salva ${div ? "su" : ""}">${div ? `<button data-a="scarta">Annulla</button><button class="grande" data-a="salva">Salva modifiche</button>` : Date.now() - salvato < 2500 ? "<p>Modifiche salvate</p>" : ""}</div>`;
   }

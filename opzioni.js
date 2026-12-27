@@ -1,6 +1,6 @@
 // Dispetti e impostazioni: valori di partenza, limiti e testi. Usato da TV, telefoni e visore.
 // va tenuta uguale al numero ?v= in index.html: serve ad accorgersi se un dispositivo ha ancora la pagina vecchia
-export const VERSIONE = 24;
+export const VERSIONE = 28;
 export const DISPETTI = [
   { id: "colore", nome: "Colore impazzito", cosa: "Il colore cambia da solo", costo: 1, durata: 10 },
   { id: "buco", nome: "Buco nel barattolo", cosa: "Il colore cola via finché non lo tappa", costo: 1, durata: 12, voce: "Durata svuotamento" },
@@ -33,6 +33,14 @@ export const SEZIONI = [
     num("svelti", "Velocità dei piccioni", 3, 1, 5),
     si("mirino", "Mirino contro i piccioni", 0) ] },
   { titolo: "I singoli cancheri", dispetti: true, voci: DISPETTI.flatMap((d) => [si("on_" + d.id, d.nome, 1), num("costo_" + d.id, "Costo", d.costo, 0, 10), ...(d.durata ? [num("dura_" + d.id, d.voce || "Durata", d.durata, 3, 60, 1, "s")] : [])]) },
+  { titolo: "Dito medio", dito: true, voci: [
+    si("dito", "Vendetta con il dito medio", 1),
+    { k: "ditoQuando", nome: "Quando compare il cerchio", base: 0, tipo: "scelta", valori: [[0, "Canchero respinto"], [1, "Canchero subito"], [2, "Sempre"]] },
+    num("ditoCerchio", "Quanto resta il cerchio", 4, 2, 15, 1, "s"),
+    num("ditoTempo", "Quanto va tenuto alzato il dito", 2.5, 0.5, 6, 0.5, "s"),
+    si("ditoPicc", "Piccioni sui telefoni", 1), num("ditoQuanti", "Quanti piccioni", 4, 1, 10),
+    si("ditoMani", "Mani che rubano la moneta", 1), num("ditoQuante", "Quante mani", 4, 1, 8),
+    num("ditoSecondi", "Secondi per schiacciarli", 6, 2, 20, 1, "s") ] },
   { titolo: "Altro", voci: [si("aiuti", "Suggerimenti per chi disegna", 1), si("figura", "In TV si vede la testa di chi disegna", 0), num("pizzico", "Distanza delle dita per disegnare", 8, 5, 20, 1, "mm"), si("pollici", "Pollici su e giù per «Indovinata» e «Passa»", 1), si("oscilla", "In TV la vista gira intorno al disegno", 1), num("volume", "Volume dei suoni in TV", 5, 0, 10)] }
 ];
 const VOCI = [...SEZIONI.flatMap((s) => s.voci), si("mezzanotte", "", 1)]; // l'ultima ha il suo posto a parte, nella sezione Capodanno
@@ -54,8 +62,11 @@ export function ripulisci(o = {}) {
   return r;
 }
 
+// il dito medio, a pezzi: [tracciato, riempimento]. Lo usano sia l'icona sia il pannello nel visore
+export const DITO = [["M7 20.500Q3.200 19 3.400 15.800 3.600 13 6 13.600 8 14.200 10 17z", "#f3cfa6"], ["M13.200 17V5a2.900 2.900 0 0 1 5.800 0v12z", "#f3cfa6"], ["M7.200 17q0-4 3-4t3 4v9.500q0 4.500 6.500 4.500 7.800 0 7.800-8v-6q-1.300-3-4-2.500l-10 0z", "#f3cfa6"], ["M7.600 14.500a2.800 2.800 0 0 1 5.600 0v4.500a2.800 2.800 0 0 1-5.600 0z", "#f3cfa6"], ["M19 14.500a2.700 2.700 0 0 1 5.400 0v4.300a2.700 2.700 0 0 1-5.400 0z", "#f3cfa6"], ["M24.400 16a2.200 2.200 0 0 1 4.400 0v3.300a2.200 2.200 0 0 1-4.400 0z", "#f3cfa6"], ["M7.400 19v4q0 8 9.500 8 10.800 0 11.300-9l0-2q-2 2-4 .5-2.500 2-5 .3-3 1.500-6 .2-3 2-5.800-2z", "#f3cfa6"]];
 const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
 export const ICONE = {
+  dito: svg(DITO.map(([d, c]) => `<path d="${d}" fill="${c}" stroke="#5a3420" stroke-width="1.100" stroke-linejoin="round"/>`).join("")),
   moneta: svg('<circle cx="16" cy="16" r="14" fill="#e2a400"/><circle cx="16" cy="15" r="13" fill="#ffd23f"/><circle cx="16" cy="15" r="9.5" fill="none" stroke="#e2a400" stroke-width="2"/><path d="M12 20c1-8 4-4 4-1s3 1 4-8" fill="none" stroke="#b27c00" stroke-width="2.6" stroke-linecap="round"/>'),
   ingranaggio: svg('<path fill="currentColor" d="M13.5 2h5l.8 3.7 2.7 1.1 3.2-2 3.5 3.5-2 3.2 1.1 2.7 3.7.8v5l-3.7.8-1.1 2.7 2 3.2-3.5 3.5-3.2-2-2.7 1.1-.8 3.7h-5l-.8-3.7-2.7-1.1-3.2 2-3.5-3.5 2-3.2-1.1-2.7L.5 20v-5l3.7-.8 1.1-2.7-2-3.2 3.5-3.5 3.2 2 2.7-1.1z" transform="translate(.7 -.8) scale(.95)"/><circle cx="16" cy="16" r="5" fill="var(--fondo)"/>'),
   colore: svg('<path d="M16 3a13 13 0 1 0 0 26c3 0 3-2 2-4s0-4 3-4h4c3 0 4-2 4-5C29 9 23 3 16 3z" fill="#fff1dc"/><circle cx="10" cy="12" r="2.6" fill="#f0413e"/><circle cx="17" cy="8.500" r="2.6" fill="#3f7cff"/><circle cx="23.500" cy="13" r="2.6" fill="#3fce6a"/><circle cx="9.500" cy="20" r="2.6" fill="#ffd23f"/>'),

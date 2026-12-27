@@ -5,7 +5,7 @@ import { Centro, leggi, salva } from "./rete.js";
 import { Disegno, stanza } from "./tratti.js";
 import { COLORI, NOMI, conA, conArticolo } from "./squadre.js";
 import { VERSIONE, DISPETTI, ICONE, batticuore, ripulisci } from "./opzioni.js";
-import { Effetti, spari, saetta, thwip, passetti, ladro, tuba, frulla, schizzo, sporca } from "./effetti.js";
+import { Effetti, spari, saetta, thwip, passetti, spruzzo, ladro, tuba, frulla, impazzisci, schizzo, sporca } from "./effetti.js";
 import { Finale, calcolaPremi, esempio } from "./finale.js";
 
 const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -17,7 +17,7 @@ const nuova = (v) => { const O = ripulisci(v?.O || leggi("opzioni") || {}); retu
 export function avvia(app) {
   app.className = "tv";
   app.innerHTML = `<canvas id="tela"></canvas><div id="sopra"></div><div id="lampo" aria-live="polite"></div>
-    <div id="ansia"></div><div id="colpo"></div><div id="bagliore"></div><button id="pieno">Schermo intero</button>`;
+    <div id="ansia"></div><div id="colpo"></div><div id="dito"></div><div id="bagliore"></div><button id="pieno">Schermo intero</button>`;
   const sopra = app.querySelector("#sopra"), lampo = app.querySelector("#lampo"), pieno = app.querySelector("#pieno");
   pieno.onclick = () => document.documentElement.requestFullscreen?.();
   document.addEventListener("fullscreenchange", () => pieno.hidden = !!document.fullscreenElement);
@@ -39,19 +39,12 @@ export function avvia(app) {
     g.gain.setValueAtTime(0.02, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.2); g.gain.exponentialRampToValueAtTime(0.001, t + 1.05); n.connect(f).connect(g).connect(uscita); n.start(t);
     [900, 700, 520, 400].forEach((x, i) => nota(x, 0.45 + i * 0.13, 0.09, 0.08, "sine"));
   };
-  const pernacchia = () => {
-    if (audio?.state !== "running") return; const t = audio.currentTime, o = audio.createOscillator(), l = audio.createOscillator(), lg = audio.createGain(), trem = audio.createGain(), g = audio.createGain(), f = audio.createBiquadFilter();
-    o.type = "sawtooth"; o.frequency.setValueAtTime(115, t); o.frequency.linearRampToValueAtTime(150, t + 0.25); o.frequency.exponentialRampToValueAtTime(58, t + 0.95);
-    l.type = "square"; l.frequency.setValueAtTime(34, t); l.frequency.linearRampToValueAtTime(17, t + 0.95); lg.gain.value = 0.45; trem.gain.value = 0.55; l.connect(lg).connect(trem.gain);
-    f.type = "lowpass"; f.frequency.value = 900; f.Q.value = 3; g.gain.setValueAtTime(0.4, t); g.gain.setValueAtTime(0.4, t + 0.75); g.gain.exponentialRampToValueAtTime(0.001, t + 1);
-    o.connect(trem).connect(f).connect(g).connect(uscita); o.start(t); l.start(t); o.stop(t + 1); l.stop(t + 1);
-  };
   const rumore = (dura, vol, f0, f1, quando = 0, tipo = "bandpass") => {
     if (audio?.state !== "running") return; const t = audio.currentTime + quando, b = audio.createBuffer(1, Math.ceil(audio.sampleRate * dura), audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const n = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); n.buffer = b; f.type = tipo; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dura); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dura); n.connect(f).connect(g).connect(uscita); n.start(t);
   };
   let colata = null; // la colata di guano in corso
-  const colpi = { colore: () => [500, 760, 420, 900, 610].forEach((f, i) => nota(f, i * 0.07, 0.1)), buco: () => [600, 480, 380, 300].forEach((f, i) => nota(f, i * 0.12, 0.12, 0.16, "sine")), furto: () => ladro(audio, uscita, false, () => [300, 340, 300, 250].forEach((f, i) => nota(f, i * 0.14, 0.12, 0.16, "square"))),
+  const colpi = { colore: () => {} /* suona di continuo, vedi più sotto */, buco: () => [600, 480, 380, 300].forEach((f, i) => nota(f, i * 0.12, 0.12, 0.16, "sine")), furto: () => ladro(audio, uscita, false, () => [300, 340, 300, 250].forEach((f, i) => nota(f, i * 0.14, 0.12, 0.16, "square"))),
     furtotutto: () => ladro(audio, uscita, true, () => [300, 340, 300, 250, 180].forEach((f, i) => nota(f, i * 0.14, 0.16, 0.16, "square"))), piccione: () => {} /* tubano man mano che compaiono: lo dice il visore */,
     incendio: () => { rumore(1.2, 0.35, 500, 1600); for (let i = 0; i < 9; i++) rumore(0.05, 0.3, 2500, 1500, 0.2 + Math.random() * 1.2); }, fulmine: () => saetta(audio, uscita), fuga: () => { [500, 700, 950].forEach((f, i) => nota(f, i * 0.07, 0.08)); passetti(audio, uscita, 0.6); }, sparo: () => [900, 1200, 1500].forEach((f, i) => nota(f, 0.12 + i * 0.05, 0.07, 0.08)), plop: () => { colata?.ferma(); colata = sporca(audio, uscita); } };
   const suoni = { ok: () => [523, 659, 784, 1047].forEach((f, i) => nota(f, i * 0.09, 0.3)), passa: () => [330, 262].forEach((f, i) => nota(f, i * 0.13, 0.25)),
@@ -118,7 +111,7 @@ export function avvia(app) {
     else if (id === "fulmine") { S.fulmine = true; S.rubati = [...Array(TUTTI).keys()].slice(1); delete S.attivi.colore; if (avatar.dati) effetti.colpisci(v3.fromArray(avatar.dati.p).clone().add(new THREE.Vector3(0, -0.35, 0))); rilancia(bagliore); }
     else S.attivi[id] = id === "colore" ? S.O.dura_colore * 1000 : id === "fuga" ? 120000 : id === "buco" ? 30000 + S.O.dura_buco * 1000 : 30000; // gli altri li chiude il visore; il tempo qui è solo una sicurezza
     colpi[id](); colpo.style.setProperty("--c", COLORI[g.squadra]); colpo.innerHTML = `${ICONE[id]}<div><b>${d.nome}</b><span>${testo(g.nome)}, ${testo(s.nome)}</span></div>`; rilancia(colpo);
-    centro.invia({ t: "dispetto", id, da: s.nome }, "visore");
+    centro.invia({ t: "dispetto", id, da: s.nome, sq: g.squadra, contro: conArticolo(s) }, "visore");
   }
   function chiudiParola(ok, motivo = ok ? "ok" : "passa") {
     if (S.punti == null) return;
@@ -131,6 +124,8 @@ export function avvia(app) {
   }
   function comando({ c, ...m }, chi) {
     if (c === "vista") { vista.manuale = !m.auto; if (!m.auto) { vista.giro += m.dx * 0.008; vista.alto = Math.max(-0.25, Math.min(1.35, vista.alto + m.dy * 0.006)); } return; }
+    if (c === "rubata") { const s = S.squadre[vendette.get(m.id)]; if (!s) return; vendette.delete(m.id); s.monete = Math.max(0, s.monete - 1); return stato(); } // basta che non ce la faccia un giocatore, e si perde una moneta sola
+    if (c === "provaDito") return vendica(giocatori[chi]?.squadra ?? 0, chi, m.i ? "mani" : "piccioni");
     if (c === "inizia" && S.fase === "attesa") { chiudiFinale(); S.fase = "pronto"; archivio = vuoto(); conserva(); suoni.via(); }
     else if (c === "anteprima" && S.fase !== "gioco" && modo !== "capodanno") { const e = esempio(); apriFinale("prova", e, { festa: () => { if (anteprima) { anteprima.svelato = true; stato(); } } }); anteprima = { a: chi, svelato: false, squadre: e.squadre }; }
     else if (c === "anteprimaFine" && modo === "prova") { chiudiFinale(); }
@@ -153,7 +148,21 @@ export function avvia(app) {
     else if (c === "nuova") { S = nuova(S); archivio = vuoto(); conserva(); disegno.vuota(); effetti.pulisci(); rotazione.azzera(); }
     stato();
   }
+  // il cerchio del dito medio: k è quanto resta (1-0), h quanto manca al colpo; null lo toglie
+  const cerchio = app.querySelector("#dito");
+  function mostraDito(m) {
+    if (!m.k) { cerchio.classList.remove("su"); return; } if (!cerchio.innerHTML) cerchio.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="#1f1733"/><circle cx="50" cy="50" r="43" fill="#54447f"/><circle class="torta" cx="50" cy="50" r="21.500" fill="none" stroke="#ffd23f" stroke-width="43" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 50 50)"/><circle class="carica" cx="50" cy="50" r="46" fill="none" stroke="#f0413e" stroke-width="6" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 50 50)"/></svg>${ICONE.dito}`;
+    const nuovo = !cerchio.classList.contains("su"), torta = cerchio.querySelector(".torta"); torta.style.transition = nuovo ? "none" : ""; torta.style.strokeDashoffset = -100 * (1 - m.k); cerchio.querySelector(".carica").style.strokeDasharray = `${100 * (m.h || 0)} 100`; cerchio.classList.add("su");
+  }
+  // la vendetta: parte sui telefoni della squadra che ha lanciato il canchero. In TV non compare niente, così si continua a disegnare
+  let vendette = new Map(), contaV = 0;
+  function vendica(squadra, prova, tipo) {
+    const O = S.O, s = S.squadre[squadra]; if (!s) return; const quali = [O.ditoPicc && "piccioni", O.ditoMani && (s.monete > 0 || !O.ditoPicc) && "mani"].filter(Boolean); tipo ??= quali[Math.floor(Math.random() * quali.length)]; if (!tipo) return;
+    const id = ++contaV; if (!prova && tipo === "mani") vendette.set(id, squadra); centro.invia({ t: "vendetta", id, sq: squadra, a: prova, tipo, n: tipo === "mani" ? O.ditoQuante : O.ditoQuanti, s: O.ditoSecondi, colore: COLORI[sq()] }, "tel");
+  }
   function daVisore(m) {
+    if (m.t === "dito") return mostraDito(m);
+    if (m.t === "vendetta") { if (S.O.dito) vendica(m.sq); return; }
     if (m.t === "h") { avatar.dati = m; return; }
     if (m.t === "pic") { // il piccione lo muove il visore
       const p = effetti.piccioni[m.i | 0]; p.position.fromArray(m.p); p.rotation.y = m.y; p.battito = m.f === 1 ? 0 : 1; if (m.f === 3) { effetti.scoppia(v3.fromArray(m.p)); colpi.sparo(); } p.visible = m.f < 3; if (m.a) frulla(audio, uscita, m.i | 0, m.a); if (m.c) tuba(audio, uscita, 0.8, m.c); return;
@@ -165,10 +174,9 @@ export function avvia(app) {
     if (m.t === "cacca") { if (!effetti.sporco.k && m.k) colpi.plop(); if (!m.k) { colata?.ferma(); colata = null; } effetti.sporco.k = m.k; effetti.sporco.a = m.a; return; }
     if (m.t === "fuoco") { const p = []; for (let i = 0; i < m.p.length; i += 3) p.push(new THREE.Vector3(m.p[i] / 1e4, m.p[i + 1] / 1e4, m.p[i + 2] / 1e4)); effetti.accendi(p); return; }
     if (m.t === "forza") { effetti.forza = m.k; return; }
-    if (m.t === "spegni") { effetti.spegni(); if (m.da) { disegno.spruzza(v3.fromArray(m.da).clone()); splash(); } return; }
-    if (["s", "p", "u", "clr", "rot", "boom", "acqua"].includes(m.t)) {
-      if (m.t === "acqua") { disegno.sciogli(v3.fromArray(m.da).clone()); splash(); return; }
-      if (m.t === "boom") { disegno.esplodi(); pernacchia(); mostraLampo("<small>Scatto d'artista!</small><strong>#@%&!</strong>", COLORI[sq()]); return; }
+    if (m.t === "spegni") { effetti.spegni(); if (m.da) { disegno.spruzza(v3.fromArray(m.da).clone()); spruzzo(audio, uscita, splash); } return; }
+    if (["s", "p", "u", "clr", "rot", "acqua"].includes(m.t)) {
+      if (m.t === "acqua") { disegno.sciogli(v3.fromArray(m.da).clone()); spruzzo(audio, uscita, splash); return; }
       if (m.t === "rot") { rotazione.p.fromArray(m.p); rotazione.q.fromArray(m.q); return; }
       if (m.t === "clr") rotazione.azzera();
       if (m.t === "s" && !disegno.tratti.size) inquadra();
@@ -191,7 +199,7 @@ export function avvia(app) {
     const cs = capo?.fase === "conta" ? Math.max(0, Math.ceil((capoFine - ora) / 1000)) : mm <= 900000 ? Math.ceil(mm / 1000) : -1; if (cs !== capoSec) { capoSec = cs; if (capo?.fase === "conta") { capo.resta = cs; if (cs) stato(); } else if (cs >= 0) disegnaSopra(); }
     if (capo?.fase === "auguri" && ora - capoFine > 180000) { fineCapodanno(); stato(); }
     if (S.fase !== "gioco" || !S.iniziato || S.pausa) return;
-    S.resta = Math.max(0, S.resta - dt); if (S.punti != null) S.trascorso += dt;
+    S.resta = Math.max(0, S.resta - dt); if (S.punti != null) S.trascorso += dt; if (S.attivi.colore > 0) impazzisci(audio, uscita);
     let cambia = false; for (const k in S.attivi) if ((S.attivi[k] -= dt) <= 0) { delete S.attivi[k]; cambia = true; }
     const sec = Math.ceil(S.resta / 1000);
     if (sec !== ticPrima || cambia) {

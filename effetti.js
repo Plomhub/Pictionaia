@@ -61,7 +61,7 @@ export function suonaDati(audio, uscita, nome, crea, vol = 1, quando = 0) {
 }
 export const verso = (audio, uscita, quanti = 3, vol = 0.55) => { suonaDati(audio, uscita, "ali", ali, vol * 0.8); for (let i = 0; i < Math.min(3, quanti); i++) suonaDati(audio, uscita, "tubare", tubare, vol * (1 - i * 0.22), 0.25 + i * amb(0.55, 0.9)); };
 // I suoni registrati: si scaricano subito, si preparano al primo uso. Se un file manca si sente quello costruito qui sopra
-const REG = Object.fromEntries(["guano-schizzo", "guano-cola", "pistola-1", "pistola-2", "pistola-3", "pistola-4", "fulmine", "ladro-colori", "ladro-tutto", "piccione-1", "piccione-2", "piccione-3", "ali"].map((n) => [n, { file: fetch(new URL(n + ".mp3" + new URL(import.meta.url).search, import.meta.url)).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null) }]));
+const REG = Object.fromEntries(["guano-schizzo", "guano-cola", "pistola-1", "pistola-2", "pistola-3", "pistola-4", "fulmine", "ladro-colori", "ladro-tutto", "piccione-1", "piccione-2", "piccione-3", "ali", "acqua", "colori"].map((n) => [n, { file: fetch(new URL(n + ".mp3" + new URL(import.meta.url).search, import.meta.url)).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null) }]));
 async function registrato(audio, uscita, nome, { vol = 1, quando = 0, tono = 1, riserva, viva = () => true } = {}) {
   if (audio?.state !== "running") return; const r = REG[nome], t = audio.currentTime + quando; r.pronto ??= r.file.then((x) => x && audio.decodeAudioData(x)).catch(() => null); const b = await r.pronto; if (!viva()) return; if (!b) return riserva?.();
   const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = b; s.playbackRate.value = tono; g.gain.value = vol; s.connect(g).connect(uscita); s.start(Math.max(t, audio.currentTime)); return { ferma: () => { try { g.gain.setTargetAtTime(0, audio.currentTime, 0.06); s.stop(audio.currentTime + 0.4); } catch {} } };
@@ -70,16 +70,19 @@ async function registrato(audio, uscita, nome, { vol = 1, quando = 0, tono = 1, 
 let ultimoSparo = 0;
 export function spari(audio, uscita, vol = 1, quale) { let n = quale | 0; if (n < 1 || n > 4) { do n = 1 + Math.floor(Math.random() * 4); while (n === ultimoSparo); } ultimoSparo = n; registrato(audio, uscita, "pistola-" + n, { vol, riserva: () => pew(audio, uscita, 0.5) }); return n; }
 export const saetta = (audio, uscita, vol = 1) => registrato(audio, uscita, "fulmine", { vol, riserva: () => tuono(audio, uscita) });
+export const spruzzo = (audio, uscita, riserva) => registrato(audio, uscita, "acqua", { tono: amb(0.95, 1.06), riserva });
 export const ladro = (audio, uscita, tutto, riserva) => registrato(audio, uscita, tutto ? "ladro-tutto" : "ladro-colori", { riserva });
 // un piccione che tuba: uno dei tre versi a caso, mai lo stesso due volte di fila; restituisce quale
 let ultimoVerso = 0;
 export function tuba(audio, uscita, vol = 1, quale, quando = 0) { let n = quale | 0; if (n < 1 || n > 3) { do n = 1 + Math.floor(Math.random() * 3); while (n === ultimoVerso); } ultimoVerso = n; registrato(audio, uscita, "piccione-" + n, { vol, quando, tono: amb(0.95, 1.07), riserva: () => verso(audio, uscita, 1) }); return n; }
 // le ali di un piccione in volo: va richiamata di continuo, più è vicino più si sente; quando non la si richiama più si spegne da sola
 const ALI = new Map();
-export function frulla(audio, uscita, i, vol) {
-  if (audio?.state !== "running") return; const r = REG.ali; r.pronto ??= r.file.then((x) => x && audio.decodeAudioData(x)).then((b) => r.buf = b).catch(() => null); if (!r.buf) return;
+export const frulla = (audio, uscita, i, vol) => tieniVivo(audio, uscita, i, vol, "ali", true);
+export const impazzisci = (audio, uscita, vol = 0.8) => tieniVivo(audio, uscita, "colori", vol, "colori"); // si ripete finché il colore è impazzito
+function tieniVivo(audio, uscita, i, vol, nome, vario) {
+  if (audio?.state !== "running") return; const r = REG[nome]; r.pronto ??= r.file.then((x) => x && audio.decodeAudioData(x)).then((b) => r.buf = b).catch(() => null); if (!r.buf) return;
   const t = audio.currentTime; let a = ALI.get(i);
-  if (!a) { const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = r.buf; s.loop = true; s.playbackRate.value = amb(1, 1.3); g.gain.value = 0; s.connect(g).connect(uscita); s.start(t, Math.random() * r.buf.duration); a = { s, g }; ALI.set(i, a); s.onended = () => ALI.get(i) === a && ALI.delete(i); }
+  if (!a) { const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = r.buf; s.loop = true; s.playbackRate.value = vario ? amb(1, 1.3) : 1; g.gain.value = 0; s.connect(g).connect(uscita); s.start(t, vario ? Math.random() * r.buf.duration : 0); a = { s, g }; ALI.set(i, a); s.onended = () => ALI.get(i) === a && ALI.delete(i); }
   a.g.gain.cancelScheduledValues(t); a.g.gain.setTargetAtTime(vol, t, 0.08); a.g.gain.setTargetAtTime(0, t + 0.3, 0.07); a.s.stop(t + 0.8);
 }
 // lo schizzo di quando il guano colpisce; ogni volta il tono cambia un filo
@@ -96,6 +99,14 @@ export function tuono(audio, uscita, vol = 0.8) {
   soffio(audio, uscita, 0.45, vol * 1.3, 2600, 160, 0.13); soffio(audio, uscita, 0.7, vol * 1.6, 420, 60, 0.15, "lowpass");
   for (const [q, d, v] of [[0.5, 0.9, 1], [1, 0.8, 0.75], [1.5, 1.1, 0.6], [2.2, 1.3, 0.35]]) soffio(audio, uscita, d, vol * v, 190, 45, q, "lowpass");
 }
+// la pernacchia del dito medio
+export const pernacchia = (audio, uscita) => {
+  if (audio?.state !== "running") return; const t = audio.currentTime, o = audio.createOscillator(), l = audio.createOscillator(), lg = audio.createGain(), trem = audio.createGain(), g = audio.createGain(), f = audio.createBiquadFilter();
+  o.type = "sawtooth"; o.frequency.setValueAtTime(115, t); o.frequency.linearRampToValueAtTime(150, t + 0.25); o.frequency.exponentialRampToValueAtTime(58, t + 0.95);
+  l.type = "square"; l.frequency.setValueAtTime(34, t); l.frequency.linearRampToValueAtTime(17, t + 0.95); lg.gain.value = 0.45; trem.gain.value = 0.55; l.connect(lg).connect(trem.gain);
+  f.type = "lowpass"; f.frequency.value = 900; f.Q.value = 3; g.gain.setValueAtTime(0.4, t); g.gain.setValueAtTime(0.4, t + 0.75); g.gain.exponentialRampToValueAtTime(0.001, t + 1);
+  o.connect(trem).connect(f).connect(g).connect(uscita); o.start(t); l.start(t); o.stop(t + 1); l.stop(t + 1);
+};
 export const thwip = (audio, uscita, vol = 0.6) => { soffio(audio, uscita, 0.09, vol, 900, 5200); soffio(audio, uscita, 0.2, vol * 0.6, 5200, 1800, 0.08); };
 export const passetti = (audio, uscita, vol = 0.4) => { for (let i = 0; i < 12; i++) soffio(audio, uscita, 0.035, vol * (1 - i / 14), i % 2 ? 900 : 650, 300, 0.75 + i * 0.09); };
 
