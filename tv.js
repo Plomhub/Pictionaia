@@ -155,10 +155,10 @@ export function avvia(app) {
     const nuovo = !cerchio.classList.contains("su"), torta = cerchio.querySelector(".torta"); torta.style.transition = nuovo ? "none" : ""; torta.style.strokeDashoffset = -100 * (1 - m.k); cerchio.querySelector(".carica").style.strokeDasharray = `${100 * (m.h || 0)} 100`; cerchio.classList.add("su");
   }
   // la vendetta: parte sui telefoni della squadra che ha lanciato il canchero. In TV non compare niente, così si continua a disegnare
-  let vendette = new Map(), contaV = 0;
+  let vendette = new Map(), contaV = 0, ultimeV = [];
   function vendica(squadra, prova, tipo) {
-    const O = S.O, s = S.squadre[squadra]; if (!s) return; const quali = [O.ditoPicc && "piccioni", O.ditoMani && (s.monete > 0 || !O.ditoPicc) && "mani"].filter(Boolean); tipo ??= quali[Math.floor(Math.random() * quali.length)]; if (!tipo) return;
-    const id = ++contaV; if (!prova && tipo === "mani") vendette.set(id, squadra); centro.invia({ t: "vendetta", id, sq: squadra, a: prova, tipo, n: tipo === "mani" ? O.ditoQuante : O.ditoQuanti, s: O.ditoSecondi, colore: COLORI[sq()] }, "tel");
+    const O = S.O, s = S.squadre[squadra]; if (!s) return; const quali = [O.ditoPicc && "piccioni", O.ditoMani && (s.monete > 0 || !O.ditoPicc) && "mani"].filter(Boolean); if (!tipo && quali.length) { tipo = quali[Math.floor(Math.random() * quali.length)]; if (quali.length > 1 && ultimeV[0] === tipo && ultimeV[1] === tipo) tipo = quali.find((x) => x !== tipo); ultimeV = [tipo, ultimeV[0]]; } if (!tipo) return; // a caso, ma mai più di due volte di fila lo stesso
+    const id = ++contaV; if (!prova && tipo === "mani") vendette.set(id, squadra); centro.invia({ t: "vendetta", id, sq: squadra, a: prova, tipo, n: tipo === "mani" ? O.ditoQuante : O.ditoQuanti, s: tipo === "mani" ? O.ditoSecondiM : O.ditoSecondi, colore: COLORI[sq()] }, "tel");
   }
   function daVisore(m) {
     if (m.t === "dito") return mostraDito(m);

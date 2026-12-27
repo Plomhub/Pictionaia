@@ -145,6 +145,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--giallo); ou
 
 /* il cerchio del dito medio in TV e la vendetta sui telefoni */
 #dito { position: absolute; right: 4vh; top: 19vh; width: 16vh; height: 16vh; opacity: 0; transform: scale(.6); transition: opacity .2s, transform .2s; pointer-events: none; }
-#dito.su { opacity: 1; transform: none; } #dito svg { position: absolute; inset: 0; width: 100%; height: 100%; } #dito svg + svg { inset: 21%; width: 58%; height: 58%; }
+#dito.su { opacity: 1; transform: none; } #dito svg { position: absolute; inset: 0; width: 100%; height: 100%; } #dito svg + svg { inset: 15%; width: 70%; height: 70%; }
 #dito .torta { transition: stroke-dashoffset .12s linear; } #dito .carica { transition: stroke-dasharray .12s linear; } .nelfinale #dito { display: none; }
 canvas.vendetta { position: fixed; inset: 0; width: 100vw; height: 100%; z-index: 60; touch-action: none; -webkit-user-select: none; user-select: none; }

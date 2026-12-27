@@ -3,9 +3,9 @@ const TAU = Math.PI * 2, caso = (a, b) => a + Math.random() * (b - a), lim = (x,
 let audio, suoni = {}, attiva = null; const coda = [];
 // i suoni partono solo dopo un tocco sulla pagina: è una regola dei telefoni
 addEventListener("pointerdown", () => { try { audio ??= new AudioContext(); audio.resume(); } catch {} });
+const carica = (nome) => !audio ? null : suoni[nome] ??= fetch(new URL(nome + ".mp3" + new URL(import.meta.url).search, import.meta.url)).then((r) => r.ok ? r.arrayBuffer() : null).then((x) => x && audio.decodeAudioData(x)).catch(() => null);
 async function suona(nome, vol = 0.8, tono = 1) {
-  if (audio?.state !== "running") return;
-  const b = await (suoni[nome] ??= fetch(new URL(nome + ".mp3" + new URL(import.meta.url).search, import.meta.url)).then((r) => r.ok ? r.arrayBuffer() : null).then((x) => x && audio.decodeAudioData(x)).catch(() => null)); if (!b) return;
+  if (audio?.state !== "running") return; const b = await carica(nome); if (!b) return;
   const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = b; s.playbackRate.value = tono; g.gain.value = vol; s.connect(g).connect(audio.destination); s.start();
 }
 function tonfo(da, a, dura, vol = 0.3) {
@@ -50,9 +50,12 @@ function avvia(v, persa) {
     const lung = Math.hypot(p.x - b.da.x, p.y - b.da.y) || 1, polso = b.k * lim(1 - 52 * U / lung, 0, 1);
     c.lineCap = "butt"; c.lineJoin = "round"; tratto(b.k, 32, b.pelle[1]); tratto(b.k, 27, b.pelle[0]); tratto(polso, 52, "#1f1733"); tratto(polso, 46, v.colore || "#ff7ec8"); b.p = p;
     c.save(); c.translate(p.x, p.y); c.rotate(a + Math.PI / 2); c.scale(U * 1.1, U * 1.1); c.lineCap = "round"; const g = Math.sin(t * 13 + b.o) * 3;
-    for (const [z, w] of [[1, 15], [0, 11]]) { c.strokeStyle = b.pelle[z ? 1 : 0]; c.lineWidth = w; c.beginPath(); for (const [x, y, x2, y2] of [[-13, -8, -17, -30 + g], [-5, -12, -6, -38 - g], [5, -12, 6, -37 + g], [13, -8, 17, -28 - g], [-13, 8, -27, -5 + g / 2]]) { c.moveTo(x, y); c.lineTo(x2, y2); } c.stroke(); }
-    c.fillStyle = b.pelle[1]; c.beginPath(); c.roundRect(-20, -15, 40, 36, 14); c.fill(); c.fillStyle = b.pelle[0]; c.beginPath(); c.roundRect(-18, -13, 36, 32, 12); c.fill();
-    c.strokeStyle = b.pelle[1]; c.lineWidth = 1.6; for (const x of [-11, -4, 4, 11]) { c.beginPath(); c.moveTo(x - 2, -8); c.lineTo(x + 2, -8); c.stroke(); } c.restore();
+    // prima tutto il bordo scuro, poi tutta la pelle: così palmo, dita e polso sono un pezzo solo
+    for (const [z, w] of [[1, 15], [0, 11]]) {
+      c.strokeStyle = c.fillStyle = b.pelle[z]; c.beginPath(); c.roundRect(-18 - z * 2, -13 - z * 2, 36 + z * 4, 32 + z * 4, 12 + z * 2); c.fill(); if (!z) c.fillRect(-12.3, 8, 24.6, 20);
+      c.lineWidth = w; c.beginPath(); for (const [x, y, x2, y2] of [[-13, -8, -17, -30 + g], [-5, -12, -6, -38 - g], [5, -12, 6, -37 + g], [13, -8, 17, -28 - g], [-13, 8, -27, -5 + g / 2]]) { c.moveTo(x, y); c.lineTo(x2, y2); } c.stroke();
+    }
+    c.restore();
   }
   function moneta(x, y, k = 1) { c.save(); c.translate(x, y); c.scale(k * U, k * U); for (const [q, z, w] of [["#e2a400", 1, 19], ["#ffd23f", 0, 18]]) { c.fillStyle = q; c.beginPath(); c.arc(0, z, w, 0, TAU); c.fill(); } c.strokeStyle = "#e2a400"; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 12.5, 0, TAU); c.stroke(); c.restore(); }
 
@@ -90,6 +93,7 @@ function avvia(v, persa) {
   const fine = (testo) => { fase = "saluto"; tf = 0; titolo = testo; };
   function chiudi() { if (chiusa) return; chiusa = true; clearTimeout(sicura); tela.remove(); prossima(); }
   const sicura = setTimeout(chiudi, (T + 25) * 1000); // se il telefono si addormenta a metà, non resta coperto
+  if (mani) carica("ladro-colori"); else for (const n of ["guano-schizzo", "guano-cola"]) carica(n); // già pronti quando servono
   if (!mani) for (let i = 0; i < Math.min(3, v.n); i++) setTimeout(() => !chiusa && suona("piccione-" + (1 + (i + v.n) % 3), 0.6, caso(0.95, 1.1)), i * 650);
 
   function passo(ora) {
@@ -98,7 +102,7 @@ function avvia(v, persa) {
     if (mani) {
       if (!portata && !(brutto && fase === "saluto")) moneta(M.x, M.y, 1 + 0.08 * Math.sin(t * 8));
       for (const b of braccia) {
-        if (b.preso) b.k = Math.max(0, b.k - dt * 3.2); else if (fase === "caccia") { const k = lim((t - b.parte) / b.dura, 0, 1); b.k = k; if (k >= 1) { portata = b; fase = "scappa"; tf = 0; brutto = true; titolo = "Moneta rubata!"; vibra([120, 60, 400]); tonfo(500, 120, 0.5); persa?.(); } }
+        if (b.preso) b.k = Math.max(0, b.k - dt * 3.2); else if (fase === "caccia") { const k = lim((t - b.parte) / b.dura, 0, 1); b.k = k; if (k >= 1) { portata = b; fase = "scappa"; tf = 0; brutto = true; titolo = "Moneta rubata!"; vibra([120, 60, 400]); suona("ladro-colori", 0.9); persa?.(); } }
         else b.k = Math.max(0, b.k - dt * (b === portata ? 1.3 : 2.4)); braccio(b);
       }
       if (portata?.k > 0) { const p = su(portata, portata.k); moneta(p.x, p.y, 1); braccio(portata); }
