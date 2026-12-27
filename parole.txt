@@ -75,6 +75,16 @@ bandiera
 pupazzo di neve
 
 [MEDIE]
+brufolo
+Folletto
+Frodo
+Zorro
+Sud America
+mappamondo
+Sceriffo
+palla al piede
+Babbo Natale
+pirata
 Uccia
 polpo
 granchio
@@ -148,6 +158,15 @@ doccia
 lampadario
 
 [DIFFICILI]
+carrello della spesa
+unghia incarnita
+anello nuziale
+anello al capezzolo
+Tartarughe Ninja
+Dante Alighieri
+bestemmia
+ascella puzzolente
+madonne
 Bergamo
 Maider
 eclissi
