@@ -102,7 +102,6 @@ robot
 sirena
 unicorno
 strega
-pirata
 astronauta
 clown
 vampiro
