@@ -2,7 +2,7 @@
 import { Filo, leggi, salva } from "./rete.js";
 import { chiediCodice } from "./gioco.js";
 import { COLORI, conA, conArticolo } from "./squadre.js";
-import { VERSIONE, DISPETTI, SEZIONI, ICONE, ripulisci } from "./opzioni.js";
+import { VERSIONE, DISPETTI, SEZIONI, ICONE, TINTE, ORDINE, acceso, ripulisci } from "./opzioni.js";
 import { vendetta } from "./vendetta.js";
 import { festeggia } from "./coriandoli.js";
 const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -73,6 +73,7 @@ export function avvia(app, codice) {
   const diversa = () => bozza && (JSON.stringify(ripulisci(bozza.O)) !== JSON.stringify(ripulisci(S.O)) || bozza.nomi.some((n, i) => n !== S.squadre[i].nome) || bozza.plurali.some((x, i) => x !== !!S.squadre[i].plurale));
   function voce(v) {
     const x = bozza.O[v.k], fermo = v.fisso && S.fase !== "attesa";
+    if (v.tavola) return `<div class="voce larga"><span>${v.nome}</span><div class="tinte">${ORDINE.map((i) => { const su = acceso(bozza.O, i); return `<button data-a="tinta" data-i="${i}" style="--t:${TINTE[i]}" class="${su ? "su" : ""}" ${i ? "" : "disabled"} role="checkbox" aria-checked="${su}" aria-label="Colore ${ORDINE.indexOf(i) + 1}"></button>`; }).join("")}</div><small>Toccate un colore per toglierlo o rimetterlo. Il bianco resta sempre.</small></div>`;
     if (v.tipo === "scelta") return `<div class="voce larga"><span>${v.nome}${fermo ? " (si cambia a partita ferma)" : ""}</span><div class="tanti" style="--n:${v.valori.length}">${v.valori.map((z) => [].concat(z)).map(([z, s = z]) => `<button data-a="imposta" data-k="${v.k}" data-v="${z}" class="${z === x ? "scelto" : ""}" ${fermo ? "disabled" : ""}>${s}</button>`).join("")}</div></div>`;
     if (v.tipo === "si") return `<div class="voce ${v.k.startsWith("on_") ? "canchero" : ""}"><span>${v.k.startsWith("on_") ? ICONE[v.k.slice(3)] : ""}${v.nome}</span><button class="leva ${x ? "su" : ""}" data-a="imposta" data-k="${v.k}" data-v="${x ? 0 : 1}" role="switch" aria-checked="${!!x}" aria-label="${v.nome}"><i></i></button></div>`;
     return `<div class="voce"><span>${v.nome}</span><div class="conta"><button data-a="passo" data-k="${v.k}" data-d="-1" aria-label="Meno" ${x <= v.min ? "disabled" : ""}>−</button><b>${String(x).replace(".", ",")}${v.unita ? " " + v.unita : ""}</b><button data-a="passo" data-k="${v.k}" data-d="1" aria-label="Più" ${x >= v.max ? "disabled" : ""}>+</button></div></div>`;
@@ -123,6 +124,7 @@ export function avvia(app, codice) {
     opzioni: () => { pagina = "opzioni"; bozza = null; scrollTo(0, 0); }, gioco: () => { if (diversa() && !confirm("Ci sono modifiche non salvate. Uscire senza salvare?")) return true; pagina = "gioco"; bozza = null; scrollTo(0, 0); },
     vistaProva: (d) => { vistaProva = +d.i; },
     plurale: (d) => { bozza.plurali[+d.i] = !bozza.plurali[+d.i]; },
+    tinta: (d) => { bozza.O.colori = (bozza.O.colori ?? 8191) ^ (1 << +d.i); },
     imposta: (d) => { bozza.O[d.k] = +d.v; },
     passo: (d) => { const v = SEZIONI.flatMap((s) => s.voci).find((x) => x.k === d.k), x = bozza.O[d.k]; let y = x + v.passo * d.d; if (v.passo === 1 && x % 1) y = d.d > 0 ? Math.ceil(x) : Math.floor(x); bozza.O[d.k] = Math.min(v.max, Math.max(v.min, y)); },
     base: () => { bozza.O = { ...ripulisci({}), n: S.fase === "attesa" ? 2 : S.O.n }; }, scarta: () => { bozza = null; },

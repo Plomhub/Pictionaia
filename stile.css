@@ -148,3 +148,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--giallo); ou
 #dito.su { opacity: 1; transform: none; } #dito svg { position: absolute; inset: 0; width: 100%; height: 100%; } #dito svg + svg { inset: 15%; width: 70%; height: 70%; }
 #dito .torta { transition: stroke-dashoffset .12s linear; } #dito .carica { transition: stroke-dasharray .12s linear; } .nelfinale #dito { display: none; }
 canvas.vendetta { position: fixed; inset: 0; width: 100vw; height: 100%; z-index: 60; touch-action: none; -webkit-user-select: none; user-select: none; }
+
+/* i colori da accendere e spegnere nelle impostazioni */
+.tinte { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; } .tinte button { position: relative; aspect-ratio: 1; padding: 0; border-radius: 12px; background: transparent; border: 2px dashed #7c69ad; }
+.tinte button::before { content: ""; position: absolute; inset: 24%; border-radius: 6px; background: var(--t); opacity: .4; } .tinte button.su { border: 2px solid var(--tenue); background: var(--t); } .tinte button.su::before { display: none; } .tinte button:disabled { opacity: 1; }
+.voce small { color: var(--tenue); font-size: .85em; line-height: 1.35; }

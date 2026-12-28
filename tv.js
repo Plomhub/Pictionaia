@@ -4,12 +4,13 @@ import qrcode from "./qrcode.js";
 import { Centro, leggi, salva } from "./rete.js";
 import { Disegno, stanza } from "./tratti.js";
 import { COLORI, NOMI, conA, conArticolo } from "./squadre.js";
-import { VERSIONE, DISPETTI, ICONE, batticuore, ripulisci } from "./opzioni.js";
+import { VERSIONE, DISPETTI, ICONE, TINTE, acceso, batticuore, ripulisci } from "./opzioni.js";
+import { Attrezzo } from "./pennello.js";
 import { Effetti, spari, saetta, thwip, passetti, spruzzo, ladro, tuba, frulla, impazzisci, schizzo, sporca } from "./effetti.js";
 import { Finale, calcolaPremi, esempio } from "./finale.js";
 
 const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const TUTTI = 12; // colori della tavolozza; lo 0 è il bianco
+const TUTTI = TINTE.length; // colori della tavolozza; lo 0 è il bianco
 const nuova = (v) => { const O = ripulisci(v?.O || leggi("opzioni") || {}); return { fase: "attesa", O, motivo: "",
   squadre: NOMI.map((nome, i) => ({ nome: v?.squadre[i]?.nome || leggi("nomi")?.[i] || nome, plurale: !!(v?.squadre[i]?.plurale ?? leggi("plurali")?.[i]), punti: 0, monete: O.monete })),
   turno: 0, resta: 0, pausa: false, iniziato: false, punti: null, parole: [], usati: {}, attivi: {}, rubati: [], fulmine: false, trascorso: 0, ultimo: null, svelato: false }; };
@@ -86,11 +87,12 @@ export function avvia(app) {
     }
   });
   // perché un dispetto non si può lanciare adesso (vuoto = si può); monete e limiti di squadra li aggiunge chi chiede
+  const liberi = () => [...Array(TUTTI).keys()].filter((i) => i && acceso(S.O, i) && !S.rubati.includes(i)); // i colori ancora disponibili, bianco escluso
   function impedimento(id, prova) {
     if (S.fase !== "gioco" || S.punti == null || !S.iniziato) return "Aspettate la parola"; if (S.pausa) return "Partita in pausa";
     const manca = Math.ceil(S.O.attesa - S.trascorso / 1000); if (manca > 0 && !prova) return `Tra ${manca} second${manca === 1 ? "o" : "i"}`;
     if (S.attivi[id]) return "È già in corso"; if (id === "fulmine" && S.fulmine) return "Ha già colpito";
-    if (["furto", "furtotutto", "colore"].includes(id) && TUTTI - S.rubati.length <= 1) return "È rimasto solo il bianco";
+    if (["furto", "furtotutto", "colore"].includes(id) && !liberi().length) return "È rimasto solo il bianco";
     if ((id === "incendio" || id === "fuga") && !disegno.tratti.size) return "Il disegno non è ancora iniziato"; if ((id === "incendio" && S.attivi.fuga) || (id === "fuga" && S.attivi.incendio)) return "Uno alla volta: aspettate"; return "";
   }
   function stato() {
@@ -105,10 +107,10 @@ export function avvia(app) {
       const l = archivio.lanci; (l.chi[chi] ??= { nome: g.nome, sq: g.squadra, n: 0 }).n++; l.su[sq()] = (l.su[sq()] || 0) + 1; conserva();
     }
      S.ultimo = { id, nome: g.nome, da: g.squadra };
-    const liberi = [...Array(TUTTI).keys()].filter((i) => !S.rubati.includes(i)).sort(() => Math.random() - 0.5);
-    if (id === "furto") S.rubati.push(...liberi.filter((i) => i).slice(0, Math.floor(liberi.length / 2))); // il bianco non si ruba mai
+    effetti.tingi(id, COLORI[g.squadra]);
+    if (id === "furto") { const l = liberi().sort(() => Math.random() - 0.5); S.rubati.push(...l.slice(0, Math.floor((l.length + 1) / 2))); } // il bianco non si ruba mai
     else if (id === "furtotutto") S.rubati = [...Array(TUTTI).keys()].slice(1);
-    else if (id === "fulmine") { S.fulmine = true; S.rubati = [...Array(TUTTI).keys()].slice(1); delete S.attivi.colore; if (avatar.dati) effetti.colpisci(v3.fromArray(avatar.dati.p).clone().add(new THREE.Vector3(0, -0.35, 0))); rilancia(bagliore); }
+    else if (id === "fulmine") { S.fulmine = true; S.rubati = [...Array(TUTTI).keys()].slice(1); delete S.attivi.colore; if (avatar.dati) effetti.colpisci(v3.fromArray(avatar.dati.p).clone().add(new THREE.Vector3(0, -0.35, 0)), cam.position); rilancia(bagliore); }
     else S.attivi[id] = id === "colore" ? S.O.dura_colore * 1000 : id === "fuga" ? 120000 : id === "buco" ? 30000 + S.O.dura_buco * 1000 : 30000; // gli altri li chiude il visore; il tempo qui è solo una sicurezza
     colpi[id](); colpo.style.setProperty("--c", COLORI[g.squadra]); colpo.innerHTML = `${ICONE[id]}<div><b>${d.nome}</b><span>${testo(g.nome)}, ${testo(s.nome)}</span></div>`; rilancia(colpo);
     centro.invia({ t: "dispetto", id, da: s.nome, sq: g.squadra, contro: conArticolo(s) }, "visore");
@@ -118,7 +120,7 @@ export function avvia(app) {
     const n = S.parole.length, s = S.squadre[sq()], O = S.O; S.parole.push({ punti: S.punti, ok, parola: null });
     archivio.g.push({ turno: S.turno, n, sq: sq(), ok, tempo: Math.max(1, Math.round(S.trascorso / 1000)), parola: null, base: Math.round(vista.base * 100) / 100, tratti: [...disegno.tratti.values()].map((t) => t.dati()) }); if (archivio.g.length > 60) archivio.g.shift(); conserva();
     if (ok) { s.punti += S.punti; s.monete += O.guadagno; }
-    Object.assign(S, { punti: null, attivi: {}, rubati: [], fulmine: false, usati: {}, trascorso: 0, ultimo: null, motivo }); effetti.pulisci(); colata?.ferma(); colata = null; fermaCam = false; centro.invia({ t: "chiusa", n }, "visore");
+    Object.assign(S, { punti: null, attivi: {}, rubati: [], fulmine: false, usati: {}, trascorso: 0, ultimo: null, motivo }); effetti.pulisci(); colata?.ferma(); colata = null; fermaCam = false; centro.invia({ t: "chiusa", n, motivo }, "visore");
     if (O.parole) { S.iniziato = false; S.resta = O.durata * 1000; }
     if (O.parole ? S.parole.length >= O.parole : motivo === "tempo") { S.fase = "esito"; S.iniziato = false; }
   }
@@ -151,7 +153,7 @@ export function avvia(app) {
   // il cerchio del dito medio: k è quanto resta (1-0), h quanto manca al colpo; null lo toglie
   const cerchio = app.querySelector("#dito");
   function mostraDito(m) {
-    if (!m.k) { cerchio.classList.remove("su"); return; } if (!cerchio.innerHTML) cerchio.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="#1f1733"/><circle cx="50" cy="50" r="43" fill="#54447f"/><circle class="torta" cx="50" cy="50" r="21.500" fill="none" stroke="#ffd23f" stroke-width="43" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 50 50)"/><circle class="carica" cx="50" cy="50" r="46" fill="none" stroke="#f0413e" stroke-width="6" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 50 50)"/></svg>${ICONE.dito}`;
+    if (!m.k) { cerchio.classList.remove("su"); return; } if (!cerchio.innerHTML) cerchio.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="#54447f"/><circle class="torta" cx="50" cy="50" r="24.500" fill="none" stroke="#ffd23f" stroke-width="49" pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 50 50)"/><circle class="carica" cx="50" cy="50" r="46" fill="none" stroke="#f0413e" stroke-width="6" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 50 50)"/></svg>${ICONE.dito}`;
     const nuovo = !cerchio.classList.contains("su"), torta = cerchio.querySelector(".torta"); torta.style.transition = nuovo ? "none" : ""; torta.style.strokeDashoffset = -100 * (1 - m.k); cerchio.querySelector(".carica").style.strokeDasharray = `${100 * (m.h || 0)} 100`; cerchio.classList.add("su");
   }
   // la vendetta: parte sui telefoni della squadra che ha lanciato il canchero. In TV non compare niente, così si continua a disegnare
@@ -268,8 +270,7 @@ export function avvia(app) {
   mat = new THREE.MeshLambertMaterial({ color: "#d9cff2", transparent: true, opacity: 0.35, depthWrite: false });
   const testa = new THREE.Group(), viso = new THREE.Mesh(new THREE.SphereGeometry(0.105, 20, 14), mat), masc = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.095, 0.08), mat);
   masc.position.set(0, 0.01, -0.1); testa.add(viso, masc);
-  const penna = new THREE.Group(), asta = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.007, 0.13, 10), new THREE.MeshLambertMaterial({ color: "#fff1dc" })), punta = new THREE.Mesh(new THREE.SphereGeometry(0.011, 12, 8), new THREE.MeshBasicMaterial());
-  asta.rotation.x = Math.PI / 2; asta.position.z = 0.07; penna.add(asta, punta); scena.add(testa, penna);
+  const attrezzo = new Attrezzo(), penna = attrezzo.gruppo; scena.add(testa, penna);
   const avatar = { dati: null }, rotazione = { p: new THREE.Vector3(), q: new THREE.Quaternion(), azzera() { this.p.set(0, 0, 0); this.q.identity(); } };
 
   const vista = { base: 0, giro: 0, alto: 0.16, manuale: false }, centroV = new THREE.Vector3(0, 1.3, -0.6), meta = new THREE.Vector3(), box = new THREE.Box3(), v3 = new THREE.Vector3(), quat = new THREE.Quaternion();
@@ -300,11 +301,11 @@ export function avvia(app) {
     const y = vista.base - giroV;
     cam.position.set(centroV.x + Math.sin(y) * Math.cos(altoV) * dist, Math.max(0.1, centroV.y + Math.sin(altoV) * dist), centroV.z + Math.cos(y) * Math.cos(altoV) * dist);
     cam.lookAt(centroV);
-    const d = avatar.dati; penna.visible = !!d && centro.quanti("visore") > 0 && S.fase === "gioco"; testa.visible = penna.visible && !!S.O.figura;
+    const d = avatar.dati; testa.visible = !!d && centro.quanti("visore") > 0 && S.fase === "gioco"; penna.visible = testa.visible && !effetti.gambe.visible && !effetti.piccioni.some((p) => p.visible); testa.visible &&= !!S.O.figura; // con la fuga e i piccioni la mano fa altro: niente pennello
     if (d) {
       const f = 1 - Math.exp(-dt * 14);
       testa.position.lerp(v3.fromArray(d.p), f); testa.quaternion.slerp(quat.fromArray(d.q), f);
-      penna.position.lerp(v3.fromArray(d.m), f); penna.quaternion.slerp(quat.fromArray(d.r), f); punta.material.color.set(d.c);
+      penna.position.lerp(v3.fromArray(d.m), f); attrezzo.orienta(testa.quaternion, quat.fromArray(d.r), d.l, 1 - Math.exp(-dt * 8)); attrezzo.colora(d.c, COLORI[sq()], d.g);
       // se la testa copre il disegno, diventa quasi invisibile
       v3.copy(centroV).sub(cam.position).normalize(); const w = meta.copy(testa.position).sub(cam.position), lungo = w.dot(v3), lato = Math.sqrt(Math.max(0, w.lengthSq() - lungo * lungo));
       mat.opacity = lungo < dist ? Math.min(0.35, Math.max(vola ? 0.3 : 0.04, (lato - 0.15) * 0.8)) : 0.35;

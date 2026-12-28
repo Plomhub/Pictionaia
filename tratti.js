@@ -144,13 +144,12 @@ function sciolto(c, w) {
   m.customProgramCacheKey = () => "sciolto"; sciolti.set(k, m); return m;
 }
 const GOCCE = 90;
-const tondo = () => { const c = document.createElement("canvas"); c.width = c.height = 32; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.beginPath(); x.arc(16, 16, 14, 0, 7); x.fill(); return new THREE.CanvasTexture(c); };
 
 export class Disegno {
   constructor(scena) { this.gruppo = new THREE.Group(); scena.add(this.gruppo); this.tratti = new Map(); this.schegge = []; this.colate = []; this.eta = 0;
     // un granello invisibile tiene pronto l'effetto, così la prima volta non scatta
     const seme = new THREE.Mesh(new THREE.TetrahedronGeometry(0.0005), sciolto("#ffffff", 0)); seme.position.y = -0.5; seme.frustumCulled = false; scena.add(seme);
-    this.acqua = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(GOCCE * 3), 3)), new THREE.PointsMaterial({ color: "#8fdcff", map: tondo(), depthWrite: false, size: 0.045, transparent: true, opacity: 0.85 }));
+    const lucida = new THREE.MeshPhongMaterial({ color: "#4fd8ff", emissive: "#1c7fb0", shininess: 120, specular: "#ffffff", transparent: true }); this.acqua = new THREE.InstancedMesh(new THREE.LatheGeometry(Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI, y = -Math.cos(a); return new THREE.Vector2(Math.max(0.0001, Math.sin(a) * (y < 0 ? 1 + y * 0.42 : 1)), y < 0 ? y * 1.9 : y); }), 14), lucida, GOCCE); // gocce con la coda, che guardano dove vanno
     this.acqua.frustumCulled = false; this.acqua.visible = false; this.gocce = []; scena.add(this.acqua);
   }
   // acqua gettata da un punto della stanza: gli schizzi volano sul disegno, che si scioglie in circa un secondo
@@ -162,7 +161,8 @@ export class Disegno {
   // solo gli schizzi: serve anche per spegnere un incendio senza cancellare
   lancia(da, c, g) {
     if (!this.colate.length) this.eta = -0.22;
-    this.gocce = Array.from({ length: GOCCE }, () => { const p = da.clone(), T = 0.22 + Math.random() * 0.2, a = c.clone().add(new THREE.Vector3((Math.random() - 0.5) * g.x, (Math.random() - 0.3) * g.y, (Math.random() - 0.5) * g.x)); return { p, v: a.sub(da).divideScalar(T).add(new THREE.Vector3(0, 2 * T, 0)) }; });
+    // una secchiata: davanti il grosso dell'acqua, attorno schizzi di tutte le misure
+    this.gocce = Array.from({ length: GOCCE }, (_, i) => { const massa = i < 22, p = da.clone(), T = massa ? 0.24 + i * 0.005 : 0.22 + Math.random() * 0.2, l = massa ? 0.45 : 1.15, r = massa ? 0.03 + Math.random() * 0.035 : 0.007 + Math.random() ** 2 * 0.022, a = c.clone().add(new THREE.Vector3((Math.random() - 0.5) * g.x * l, (Math.random() - (massa ? 0.5 : 0.3)) * g.y * l, (Math.random() - 0.5) * g.x * l)); return { p, r, v: a.sub(da).divideScalar(T).add(new THREE.Vector3(0, 2 * T, 0)), urto: massa ? T : 9 }; });
     this.acqua.visible = true;
   }
   spruzza(da) { const box = this.ingombro(new THREE.Box3()); if (box.isEmpty()) return; this.lancia(da, box.getCenter(new THREE.Vector3()), box.getSize(new THREE.Vector3())); }
@@ -189,9 +189,10 @@ export class Disegno {
   aggiorna(dt = 0) {
     for (const t of this.tratti.values()) t.aggiorna();
     if (this.acqua.visible) {
-      this.eta += dt; TEMPO.value = Math.min(1, Math.max(0, this.eta)); const a = this.acqua.geometry.attributes.position;
-      this.gocce.forEach((d, i) => { d.v.y -= 4 * dt; d.p.addScaledVector(d.v, dt); if (d.p.y < 0.01) { d.p.y = 0.01; d.v.set(0, 0, 0); } a.setXYZ(i, d.p.x, d.p.y, d.p.z); }); a.needsUpdate = true;
-      this.acqua.material.opacity = 0.85 * (1 - Math.min(1, Math.max(0, this.eta))); if (this.eta >= 1.05) this.finisciColata();
+      this.eta += dt; TEMPO.value = Math.min(1, Math.max(0, this.eta)); const svanisce = 1 - Math.max(0, this.eta) ** 2, m = this.mq ??= new THREE.Matrix4(), q = this.qq ??= new THREE.Quaternion(), sc = this.sc ??= new THREE.Vector3(), dir = this.di ??= new THREE.Vector3();
+      this.gocce.forEach((d, i) => { d.urto -= dt; if (d.urto < 0) { d.urto = 9; d.v.multiplyScalar(0.12).add(dir.randomDirection().multiplyScalar(1.1)); d.r *= 0.75; } d.v.y -= 4 * dt; d.p.addScaledVector(d.v, dt); const terra = d.p.y < 0.012; if (terra) { d.p.y = 0.01; d.v.set(0, 0, 0); }
+        const l = d.v.length(), r = d.r * svanisce; if (l > 0.05) q.setFromUnitVectors(SU, dir.copy(d.v).divideScalar(l)); else q.identity(); this.acqua.setMatrixAt(i, m.compose(d.p, q, terra ? sc.set(r * 1.6, r * 0.3, r * 1.6) : sc.set(r, r * (0.7 + Math.min(1, l * 0.3)), r))); }); this.acqua.instanceMatrix.needsUpdate = true;
+      this.acqua.material.opacity = 0.95 * (1 - Math.min(1, Math.max(0, this.eta))); if (this.eta >= 1.05) this.finisciColata();
     }
     for (const s of this.schegge) {
       s.eta += dt; s.v.addScaledVector(GIU.value, 4 * dt); s.via.addScaledVector(s.v, dt); const k = Math.max(0.001, 1 - (s.eta / 1.4) ** 3);

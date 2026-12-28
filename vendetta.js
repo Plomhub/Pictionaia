@@ -30,12 +30,16 @@ function avvia(v, persa) {
   const meta = () => ({ x: caso(0.14, 0.86) * L, y: caso(0.16, 0.88) * A }), vola = Math.hypot(L, A) * 0.42;
   const uccelli = mani ? [] : Array.from({ length: v.n }, (_, i) => { const lato = i % 4, p = lato === 0 ? { x: -60, y: caso(0.2, 0.8) * A } : lato === 1 ? { x: L + 60, y: caso(0.2, 0.8) * A } : lato === 2 ? { x: caso(0.2, 0.8) * L, y: -60 } : { x: caso(0.2, 0.8) * L, y: A + 60 }; const m = meta(); return { ...p, m, a: Math.atan2(m.y - p.y, m.x - p.x), v: vola * caso(0.8, 1.2), tra: i * Math.min(0.35, T * 0.4 / v.n), o: caso(0, TAU), preso: 0, k: caso(0.95, 1.15) * U }; });
   function piccione(p) {
-    c.save(); c.translate(p.x + 9 * U, p.y + 16 * U); c.rotate(p.a + Math.PI / 2); c.scale(p.k, p.k); c.fillStyle = "#1f173355"; c.beginPath(); c.ellipse(0, 0, 13, 27, 0, 0, TAU); c.fill(); c.restore();
+    c.save(); c.translate(p.x + 9 * U, p.y + 16 * U); c.rotate(p.a + Math.PI / 2); c.scale(p.k, p.k); c.fillStyle = "#1f173355"; c.beginPath(); c.ellipse(0, 0, 20, 24, 0, 0, TAU); c.fill(); c.restore();
     const b = Math.sin(t * 17 + p.o), al = 0.62 + 0.38 * b; c.save(); c.translate(p.x, p.y); c.rotate(p.a + Math.PI / 2); c.scale(p.k * 1.15, p.k * 1.15); c.lineJoin = "round";
-    c.fillStyle = "#66718f"; c.beginPath(); c.moveTo(-6, 16); c.lineTo(-12, 38); c.quadraticCurveTo(0, 43, 12, 38); c.lineTo(6, 16); c.fill(); // coda
-    for (const s of [-1, 1]) { c.save(); c.scale(s * al, 1); c.fillStyle = "#b6c0d8"; c.beginPath(); c.moveTo(6, -13); c.quadraticCurveTo(34, -26, 50, -4); c.quadraticCurveTo(47, 8, 38, 9); c.quadraticCurveTo(22, 17, 7, 13); c.fill(); c.strokeStyle = "#56607e"; c.lineWidth = 4; c.beginPath(); c.moveTo(17, -13); c.lineTo(21, 11); c.moveTo(27, -15); c.lineTo(31, 9); c.stroke(); c.fillStyle = "#56607e"; c.beginPath(); c.moveTo(50, -4); c.quadraticCurveTo(47, 8, 38, 9); c.lineTo(42, -11); c.fill(); c.restore(); }
-    c.fillStyle = "#93a0bd"; c.beginPath(); c.ellipse(0, 1, 12, 22, 0, 0, TAU); c.fill(); c.fillStyle = "#35d0ba"; c.beginPath(); c.ellipse(0, -17, 8.5, 7, 0, 0, TAU); c.fill();
-    c.fillStyle = "#ff8c42"; c.beginPath(); c.moveTo(-3.5, -31); c.lineTo(0, -40); c.lineTo(3.5, -31); c.fill(); c.fillStyle = "#7683a6"; c.beginPath(); c.arc(0, -26, 8, 0, TAU); c.fill(); c.fillStyle = "#ffb02e"; c.beginPath(); c.arc(-5.5, -28, 2.4, 0, TAU); c.arc(5.5, -28, 2.4, 0, TAU); c.fill(); c.fillStyle = "#1f1733"; c.beginPath(); c.arc(-5.8, -28, 1.2, 0, TAU); c.arc(5.8, -28, 1.2, 0, TAU); c.fill(); c.restore();
+    const tondo = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.stroke(); }, sciarpa = v.colore || "#35d0ba"; c.strokeStyle = "#1f1733"; c.lineWidth = 2.6;
+    for (const a of [-0.38, 0.38, 0]) { c.save(); c.translate(0, 13); c.rotate(a); c.fillStyle = "#54447f"; c.beginPath(); c.roundRect(-6, 0, 12, 20, 6); c.fill(); c.stroke(); c.restore(); } // coda corta, a ventaglio
+    for (const s of [-1, 1]) { c.save(); c.scale(s * al, 1); // ali corte e larghe, con tre penne tonde
+      for (const [x, y, a] of [[33, 9, 0.75], [38, 1, 0.35], [38, -8, 0]]) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = "#54447f"; c.beginPath(); c.roundRect(-14, -5.5, 21, 11, 5.5); c.fill(); c.stroke(); c.restore(); }
+      c.fillStyle = "#b9b0e6"; c.beginPath(); c.ellipse(22, -2, 17, 13.5, 0.12, 0, TAU); c.fill(); c.stroke(); c.restore(); }
+    c.fillStyle = "#8a7fc4"; c.beginPath(); c.ellipse(0, 3, 19, 20, 0, 0, TAU); c.fill(); c.stroke(); c.fillStyle = "#b9b0e6"; c.beginPath(); c.ellipse(0, 9, 10, 9, 0, 0, TAU); c.fill();
+    c.fillStyle = sciarpa; for (const s of [-1, 1]) { c.save(); c.translate(s * 4, -9); c.rotate(s * -0.24 + 0.1 * Math.sin(t * 9 + p.o)); c.beginPath(); c.roundRect(-4.2, 0, 8.4, 19, 4); c.fill(); c.stroke(); c.restore(); } c.beginPath(); c.ellipse(0, -12, 15, 7.5, 0, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = "#ff8c42"; c.beginPath(); c.moveTo(-6.5, -33); c.quadraticCurveTo(-2, -47, 0, -47); c.quadraticCurveTo(2, -47, 6.5, -33); c.closePath(); c.fill(); c.stroke(); tondo(0, -23, 14.5, "#a9683c"); for (const s of [-1, 1]) { tondo(s * 6.6, -31, 6.2, "#ffd23f"); c.save(); c.lineWidth = 1.4; tondo(s * 6.6, -31, 3.6, "#4fd8ff"); c.restore(); } c.restore();
   }
 
   // --- le mani, viste da sopra, con il braccio che si allunga dal bordo ---
@@ -120,7 +124,7 @@ function avvia(v, persa) {
         if (fase === "guano" && (pulite > NX * NY * 0.72 || tf > 14)) fine("Pulito!"); c.save(); if (fase === "saluto") c.globalAlpha = lim(1 - tf * 3, 0, 1); c.drawImage(strato, 0, 0, L, A); c.restore();
       }
     }
-    for (const p of penne) { p.t += dt; p.vy += 260 * dt; p.vx *= 1 - dt * 2; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt; if (p.t > 0.9) continue; c.save(); c.globalAlpha *= 1 - p.t / 0.9; c.translate(p.x, p.y); c.rotate(p.a); c.fillStyle = "#dfe5f2"; c.beginPath(); c.ellipse(0, 0, 3 * U, 11 * U, 0, 0, TAU); c.fill(); c.restore(); }
+    for (const p of penne) { p.t += dt; p.vy += 260 * dt; p.vx *= 1 - dt * 2; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt; if (p.t > 0.9) continue; c.save(); c.globalAlpha *= 1 - p.t / 0.9; c.translate(p.x, p.y); c.rotate(p.a); c.fillStyle = "#d5cdf5"; c.beginPath(); c.ellipse(0, 0, 3 * U, 11 * U, 0, 0, TAU); c.fill(); c.restore(); }
     for (const b of botti) { b.t += dt; if (b.t > 0.35) continue; c.save(); c.globalAlpha *= 1 - b.t / 0.35; c.strokeStyle = b.bene ? "#ffd23f" : "#cfc3ea"; c.lineWidth = (b.bene ? 7 : 3) * U; c.beginPath(); c.arc(b.x, b.y, (18 + b.t * 150) * U, 0, TAU); c.stroke(); c.restore(); }
     // titolo e, durante la caccia, il tempo che resta
     c.font = `600 ${Math.round(27 * U)}px Fredoka, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; const w = c.measureText(titolo).width + 44 * U, y = A * 0.17 + 20; c.fillStyle = brutto ? "#f0413e" : "#ffd23f"; c.beginPath(); c.roundRect(L / 2 - w / 2, y - 26 * U, w, 52 * U, 26 * U); c.fill(); c.fillStyle = brutto ? "#fff" : "#1f1733"; c.fillText(titolo, L / 2, y + 1);

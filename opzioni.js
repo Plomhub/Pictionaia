@@ -1,6 +1,10 @@
 // Dispetti e impostazioni: valori di partenza, limiti e testi. Usato da TV, telefoni e visore.
 // va tenuta uguale al numero ?v= in index.html: serve ad accorgersi se un dispositivo ha ancora la pagina vecchia
-export const VERSIONE = 31;
+export const VERSIONE = 35;
+// i colori della tavolozza: lo 0 è il bianco, che non si può né rubare né spegnere
+export const TINTE = ["#ffffff", "#ffd23f", "#ff8c42", "#f0413e", "#ff7ec8", "#a66bff", "#3f7cff", "#4fd8ff", "#3fce6a", "#9a6238", "#ffc9a0", "#0d0a14", "#9a9fab"];
+export const ORDINE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 11]; // come stanno nella tavolozza: sette sopra e sei sotto
+export const acceso = (O, i) => !i || !!((O?.colori ?? 8191) >> i & 1); // quali colori sono attivi, un bit ciascuno
 export const DISPETTI = [
   { id: "colore", nome: "Colore impazzito", cosa: "Il colore cambia da solo", costo: 1, durata: 10 },
   { id: "buco", nome: "Buco nel barattolo", cosa: "Il colore cola via finché non lo tappa", costo: 1, durata: 12, voce: "Durata svuotamento" },
@@ -21,7 +25,7 @@ export const SEZIONI = [
     num("turni", "Turni per squadra", 2, 1, 10),
     num("allarme", "Batticuore negli ultimi", 10, 0, 30, 1, "s") ] },
   { titolo: "Punti", voci: [num("p0", "Parola facile", 1, 1, 10), num("p1", "Parola media", 2, 1, 10), num("p2", "Parola difficile", 3, 1, 10)] },
-  { titolo: "Colore", voci: [num("pieno", "Metri di tratto con un pieno", 6.7, 1, 50, 1, "m"), num("immersioni", "Immersioni per il pieno", 4, 1, 10), num("fondo", "Quanto va infilato l'indice", 7, 3, 9, 1, "cm")] },
+  { titolo: "Colore", voci: [num("pieno", "Metri di tratto con un pieno", 6.7, 1, 50, 1, "m"), num("immersioni", "Immersioni per il pieno", 4, 1, 10), num("fondo", "Quanto va infilato l'indice", 7, 3, 9, 1, "cm"), { ...num("colori", "Colori nella tavolozza", 8191, 1, 8191), tavola: true }] },
   { titolo: "Cancheri", voci: [
     si("dispetti", "Cancheri attivi", 1),
     num("massimo", "Lanci per squadra, a ogni parola", 1, 1, 5),
@@ -61,17 +65,11 @@ export function ripulisci(o = {}) {
   return r;
 }
 
-// il dito medio, a pezzi: [tracciato, riempimento o null]. Lo usano sia l'icona sia il pannello nel visore
-export const DITO = [
-  ["M6.600 15.500V19.500Q6.600 23.200 9.800 25V30H22.600V25.200Q26 22.800 26 18.500V17.600Q26 14.600 22.900 14.600H12z", "#fff1dc"],
-  ["M17.900 14.600V12.300a2.100 2.100 0 0 1 4.200 0V14.600z", "#fff1dc"],
-  ["M14.200 17.600V4.100a2.100 2.100 0 0 1 4.200 0V17", "#fff1dc"],
-  ["M6.600 12.900a2 2 0 0 1 4 0V17.600a2 2 0 0 1-4 0z", "#fff1dc"], ["M10.600 12a2 2 0 0 1 4 0V17.600a2 2 0 0 1-4 0z", "#fff1dc"],
-  ["M22.900 14.600H18.300a2 2 0 0 0 0 4H20.800Q17.600 19.400 16.700 22.600", "#fff1dc"]
-], BORDO_DITO = ["#1f1733", 1.9];
+// il dito medio: una sagoma sola, tutta rosa e senza bordi. La usano sia l'icona sia il pannello nel visore
+export const DITO = { colore: "#ff5cae", d: "M13.200 14V4.400a3.100 3.100 0 0 1 6.200 0V11.200Q19.800 9.700 21.600 9.700 23.900 9.700 23.900 12V13.700Q27.400 14 27.400 17.600V19Q27.400 23.600 23.600 26V31H9.200V26Q5.400 23.700 5.400 19.600V13.700a2.200 2.200 0 0 1 4.300-.700V11.600Q9.700 9.400 11.700 9.400 13.200 9.400 13.200 11z" };
 const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
 export const ICONE = {
-  dito: svg(DITO.map(([d, c]) => `<path d="${d}" fill="${c}" stroke="${BORDO_DITO[0]}" stroke-width="${BORDO_DITO[1]}" stroke-linecap="round" stroke-linejoin="round"/>`).join("")),
+  dito: svg(`<path d="${DITO.d}" fill="${DITO.colore}"/>`),
   moneta: svg('<circle cx="16" cy="16" r="14" fill="#e2a400"/><circle cx="16" cy="15" r="13" fill="#ffd23f"/><circle cx="16" cy="15" r="9.5" fill="none" stroke="#e2a400" stroke-width="2"/><path d="M12 20c1-8 4-4 4-1s3 1 4-8" fill="none" stroke="#b27c00" stroke-width="2.6" stroke-linecap="round"/>'),
   ingranaggio: svg('<path fill="currentColor" d="M13.5 2h5l.8 3.7 2.7 1.1 3.2-2 3.5 3.5-2 3.2 1.1 2.7 3.7.8v5l-3.7.8-1.1 2.7 2 3.2-3.5 3.5-3.2-2-2.7 1.1-.8 3.7h-5l-.8-3.7-2.7-1.1-3.2 2-3.5-3.5 2-3.2-1.1-2.7L.5 20v-5l3.7-.8 1.1-2.7-2-3.2 3.5-3.5 3.2 2 2.7-1.1z" transform="translate(.7 -.8) scale(.95)"/><circle cx="16" cy="16" r="5" fill="var(--fondo)"/>'),
   colore: svg('<path d="M16 3a13 13 0 1 0 0 26c3 0 3-2 2-4s0-4 3-4h4c3 0 4-2 4-5C29 9 23 3 16 3z" fill="#fff1dc"/><circle cx="10" cy="12" r="2.6" fill="#f0413e"/><circle cx="17" cy="8.500" r="2.6" fill="#3f7cff"/><circle cx="23.500" cy="13" r="2.6" fill="#3fce6a"/><circle cx="9.500" cy="20" r="2.6" fill="#ffd23f"/>'),

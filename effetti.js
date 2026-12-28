@@ -1,20 +1,11 @@
 // Gli effetti 3D dei dispetti: fiamme, piccione, piume, fulmine e popò. Identici nel visore e in TV.
 import * as THREE from "./three.min.js";
+import { creaPiccione, creaGambe, Saetta } from "./cartoni.js";
 const luce = (c, e = 0.35) => new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(e) });
 const ALTO = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), SC = new THREE.Vector3();
 
-export function creaPiccione() {
-  const g = new THREE.Group(), grigio = luce("#93a0bd"), scuro = luce("#66718f"), verde = luce("#2fb9a6"), arancio = luce("#ff8c42"), nero = new THREE.MeshBasicMaterial({ color: "#1f1733" });
-  const palla = (r, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const p = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m); p.position.set(x, y, z); p.scale.set(sx, sy, sz); g.add(p); return p; };
-  palla(0.075, grigio, 0, 0, 0, 0.85, 0.85, 1.45); palla(0.042, verde, 0, 0.05, 0.085, 1, 1.25, 1); palla(0.04, grigio, 0, 0.1, 0.105);
-  for (const s of [-1, 1]) { palla(0.009, new THREE.MeshBasicMaterial({ color: "#ffb03a" }), s * 0.032, 0.108, 0.122); palla(0.005, nero, s * 0.037, 0.109, 0.127); const z = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.05, 6), arancio); z.position.set(s * 0.025, -0.075, 0.01); g.add(z); }
-  const becco = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.035, 8).rotateX(Math.PI / 2), arancio); becco.position.set(0, 0.096, 0.155); g.add(becco);
-  const coda = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.01, 0.1), scuro); coda.position.set(0, 0.005, -0.14); coda.rotation.x = 0.15; g.add(coda);
-  g.ali = [-1, 1].map((s) => { const a = new THREE.Group(), f = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 8), scuro); f.scale.set(1, 0.09, 0.55); f.position.x = s * 0.09; a.position.set(s * 0.045, 0.03, 0); a.add(f); g.add(a); return a; });
-  g.scale.setScalar(1.25); g.visible = false; return g;
-}
-
-const PIUME = 24, STORMO = 6, RAMI = 150;
+export { creaPiccione } from "./cartoni.js";
+const PIUME = 24, STORMO = 6;
 // "pew!" fatto con la bocca: una vocale che scivola da "i" a "u" con una "p" davanti
 export function pew(audio, uscita, vol = 0.5) {
   if (audio?.state !== "running") return; const t = audio.currentTime, alto = 0.9 + Math.random() * 0.25, o = audio.createOscillator(), g = audio.createGain(), somma = audio.createGain();
@@ -110,14 +101,6 @@ export const pernacchia = (audio, uscita) => {
 export const thwip = (audio, uscita, vol = 0.6) => { soffio(audio, uscita, 0.09, vol, 900, 5200); soffio(audio, uscita, 0.2, vol * 0.6, 5200, 1800, 0.08); };
 export const passetti = (audio, uscita, vol = 0.4) => { for (let i = 0; i < 12; i++) soffio(audio, uscita, 0.035, vol * (1 - i / 14), i % 2 ? 900 : 650, 300, 0.75 + i * 0.09); };
 
-// gambe da omino stilizzato
-function creaGambe() {
-  const g = new THREE.Group(), m = luce("#0b0810", 0), orlo = new THREE.MeshBasicMaterial({ color: "#cfc3ea", side: THREE.BackSide }), osso = new THREE.CapsuleGeometry(0.017, 1, 4, 12).translate(0, -0.5, 0), ossoO = new THREE.CapsuleGeometry(0.0205, 1, 4, 12).translate(0, -0.5, 0), piedeO = new THREE.CapsuleGeometry(0.0255, 0.1, 4, 12).rotateX(Math.PI / 2).translate(0, 0, 0.045); g.zampe = [-1, 1].map((s) => {
-    const anca = new THREE.Group(), coscia = new THREE.Mesh(osso, m), ginocchio = new THREE.Group(), stinco = new THREE.Mesh(osso, m), piede = new THREE.Mesh(new THREE.CapsuleGeometry(0.021, 0.1, 3, 8).rotateX(Math.PI / 2).translate(0, 0, 0.045), m);
-    for (const [x, o] of [[coscia, ossoO], [stinco, ossoO], [piede, piedeO]]) x.add(new THREE.Mesh(o, orlo)); // nere, con un filo chiaro attorno: sullo sfondo scuro altrimenti non si vedrebbero
-    anca.add(coscia, ginocchio); ginocchio.add(stinco, piede); g.add(anca); return { s, anca, coscia, ginocchio, stinco, piede }; });
-  g.visible = false; return g;
-}
 // ragnatela: raggi e anelli, disegnata nel piano XY con raggio 1
 function creaTela() {
   const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.92, fog: false }), R = 10, asta = (a, b, r) => { const d = b.clone().sub(a), x = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 5), m); x.position.copy(a).addScaledVector(d, 0.5); x.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(x); }, pt = (i, k) => new THREE.Vector3(Math.cos(i / R * 6.2832) * k, Math.sin(i / R * 6.2832) * k, 0);
@@ -138,11 +121,10 @@ export class Effetti {
     // gambe e ragnatela
     this.gambe = creaGambe(); scena.add(this.gambe); this.tela = creaTela(); scena.add(this.tela); this.filo = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 1, 6).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: "#ffffff", fog: false })); this.filo.visible = false; scena.add(this.filo);
     this.mirino = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.008, 6, 40), new THREE.MeshBasicMaterial({ color: "#ffd23f", fog: false })); this.mirino.visible = false; scena.add(this.mirino);
-    this.piume = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.022, 0.075), new THREE.MeshLambertMaterial({ color: "#c3cce0", emissive: "#5b657f", side: THREE.DoubleSide }), PIUME * STORMO); this.piume.visible = false; this.piume.frustumCulled = false; this.volo = Array(PIUME * STORMO).fill(null); this.giroPiume = 0; scena.add(this.piume);
+    this.piume = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.022, 0.075), new THREE.MeshLambertMaterial({ color: "#b9b0e6", emissive: "#54447f", side: THREE.DoubleSide }), PIUME * STORMO); this.piume.visible = false; this.piume.frustumCulled = false; this.volo = Array(PIUME * STORMO).fill(null); this.giroPiume = 0; scena.add(this.piume);
     // fulmine
-    // un cuore bianco, un alone azzurro, rami laterali e scintille dove cade
-    this.saetta = [[0.0065, "#ffffff", 1], [0.024, "#8fb8ff", 0.3]].map(([r, c, o]) => { const m = new THREE.InstancedMesh(new THREE.CylinderGeometry(r, r, 1, 6).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, fog: false, depthWrite: o === 1 }), RAMI); m.visible = false; m.frustumCulled = false; scena.add(m); return m; });
-    this.scintille = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0055, 5, 4), new THREE.MeshBasicMaterial({ color: "#fff3b0", fog: false }), 36); this.scintille.visible = false; this.scintille.frustumCulled = false; scena.add(this.scintille); this.faville = []; this.lampo = 0;
+    this.saetta = new Saetta(scena); this.occhi = new THREE.Vector3();
+    this.scintille = new THREE.InstancedMesh(new THREE.SphereGeometry(0.011, 8, 6), new THREE.MeshBasicMaterial({ color: "#ffd23f", fog: false }), 36); this.scintille.visible = false; this.scintille.frustumCulled = false; scena.add(this.scintille); this.faville = []; this.lampo = 0;
     // la popò: un telo davanti agli occhi che cola dall'alto
     this.sporco = { k: 0, a: 0 };
     this.telo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uK: { value: 0 }, uA: { value: 0 } },
@@ -151,22 +133,25 @@ export class Effetti {
         float h(float n){ return fract(sin(n * 127.1) * 43758.5453); }
         float n1(float x){ float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(i), h(i + 1.0), f); }
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = h(i.x + i.y * 57.0), b = h(i.x + 1.0 + i.y * 57.0), c = h(i.x + (i.y + 1.0) * 57.0), d = h(i.x + 1.0 + (i.y + 1.0) * 57.0); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+        // un lembo di guano, da cartone: scende fino a k con colate tonde. Positivo dentro, negativo fuori
+        float lembo(vec2 u, float k, float seme){
+          float giu = 1.0 - u.y, x = u.x + seme * 0.37, f = (k - 0.24 * n1(x * 6.0 + seme) - 0.08 * n1(x * 17.0 + 4.0) - giu) * 9.0;
+          for (int j = -1; j <= 1; j++) { float id = floor(x * 10.0) + float(j), n = id + seme * 40.0, cx = x * 10.0 - id - 0.5 - 0.6 * (h(n + 3.0) - 0.5), largo = 0.14 + 0.19 * h(n + 29.0), d = k * (0.7 + 0.6 * h(n + 11.0)) - giu;
+            float riv = largo * (0.75 + 0.65 * smoothstep(0.14, 0.0, d)) - length(vec2(cx, min(d, 0.0) * 5.6)), t = max(0.3 - abs(f - riv), 0.0) / 0.3; f = max(f, riv) + t * t * 0.075; }
+          return f;
+        }
+        float buchi(vec2 u){ float q = 0.5 - uA, b = 0.5 + 0.30 * q + 2.9 * q * q * q - 0.15 * smoothstep(0.88, 1.0, uA); return (0.35 * n2(u * vec2(5.0, 2.2)) + 0.65 * n2(u * vec2(9.0, 6.0) + 13.0) - b) * 5.0; } // pulendo si aprono; il guano resta a macchie anche al centro della vista
         void main(){
-          // liquame: un velo acquoso che scende in fretta, con rivoli stretti che corrono avanti e grumi trascinati
-          float giu = 1.0 - vU.y, x = vU.x + 0.005 * sin(vU.y * 9.0 + vU.x * 31.0) + 0.0015 * sin(vU.y * 37.0 + vU.x * 60.0);
-          float col = x * 26.0, id = floor(col), cx = fract(col) - 0.5 + 0.3 * (h(id + 3.0) - 0.5), corsa = h(id + 11.0), largo = 0.18 + 0.2 * h(id + 29.0);
-          float testa = uK * (0.75 + 0.75 * corsa) * 1.15, d = testa - giu; // rivolo: più grosso nella goccia in fondo
-          float goccia = 0.75 + 0.75 * smoothstep(0.09, 0.0, d), riv = 1.0 - smoothstep(0.45, 1.0, length(vec2(cx, min(d, 0.0) * 13.0)) / (largo * goccia));
-          float velo = uK * 0.98 - 0.30 * n1(vU.x * 7.0) - 0.10 * n1(vU.x * 23.0 + 4.0) - giu;
-          float scia = vU.y * 3.0 + uK * 2.4, flusso = n2(vec2(x * 34.0, scia)), grumi = n2(vec2(x * 60.0 + 7.0, scia * 7.0)), m = n2(vU * vec2(5.0, 2.2) + vec2(0.0, uK * 0.6));
-          float sp = max(smoothstep(0.0, 0.022, velo) * (0.5 + 0.5 * flusso * flusso + 0.25 * smoothstep(0.05, 0.0, velo)), riv * (0.72 + 0.28 * flusso)); // spessore del liquido
-          if (sp < 0.02) discard;
-          float q = 0.5 - uA, bordo = 0.5 + 0.30 * q + 2.9 * q * q * q, resta = smoothstep(bordo - 0.03, bordo + 0.03, 0.35 * m + 0.65 * n2(vU * vec2(11.0, 7.0) + 13.0)); // macchie sparse: restano anche al centro della vista
-          vec3 c = mix(vec3(0.50, 0.47, 0.24), vec3(0.80, 0.79, 0.62), smoothstep(0.35, 0.8, flusso)); c = mix(c, vec3(0.25, 0.25, 0.11), smoothstep(0.72, 0.86, grumi) * 0.85); c = mix(c, vec3(0.90, 0.89, 0.80), smoothstep(0.62, 0.8, n2(vec2(x * 11.0 + 20.0, scia * 1.3))) * 0.6);
-          // riflessi da bagnato: dove lo spessore cambia pendenza
-          vec2 pend = vec2(dFdx(sp), dFdy(sp)) / max(length(fwidth(vU)), 1e-5) * 0.02; vec3 nn = normalize(vec3(-pend, 1.0));
-          c *= 0.72 + 0.4 * nn.y + 0.28 * nn.z; c += vec3(1.0, 1.0, 0.92) * pow(max(0.0, dot(nn, normalize(vec3(-0.35, 0.6, 0.72)))), 26.0) * 0.55;
-          gl_FragColor = vec4(c, resta * clamp(0.72 + 0.5 * sp, 0.0, 0.985) * smoothstep(0.02, 0.14, sp));
+          vec3 c = vec3(0.0); float a = 0.0, foro = buchi(vU); // tre lembi uno sopra l'altro: il più corto sta davanti e fa ombra sugli altri
+          for (int i = 0; i < 3; i++) {
+            float s = float(i), k = uK * (i == 0 ? 1.12 : i == 1 ? 0.78 : 0.46), f = min(lembo(vU, k, s), foro), w = max(fwidth(f), 1e-4), qui = smoothstep(-w, w, f);
+            float giu = min(lembo(vU + vec2(0.006, -0.017), k, s), buchi(vU + vec2(0.006, -0.017))), su = lembo(vU + vec2(-0.011, 0.010), k, s), wg = max(fwidth(giu), 1e-4);
+            vec3 t = mix(vec3(0.72, 0.68, 0.50), vec3(0.88, 0.85, 0.72), s * 0.5); t = mix(t, vec3(0.33, 0.35, 0.15), smoothstep(0.56, 0.9, n2(vU * vec2(9.0, 2.6) + s * 17.0)) * 0.6); // venature verdastre, allungate dalla colata
+            vec2 p = vU * vec2(15.0, 9.0) + s * 5.3, ip = floor(p); float m = ip.x + ip.y * 57.0 + s * 300.0, r = 0.05 + 0.09 * h(m + 4.0); t = mix(t, vec3(0.12, 0.11, 0.04), smoothstep(r + 0.03, r, length(fract(p) - vec2(0.3 + 0.4 * h(m + 1.0), 0.3 + 0.4 * h(m + 2.0)))) * step(0.84, h(m + 5.0))); // qualche granello
+            t = mix(vec3(0.36, 0.33, 0.19), t, smoothstep(-wg, wg, giu)); float g = smoothstep(0.03, 0.05, su) * smoothstep(0.13, 0.11, su) * smoothstep(0.02, 0.06, f - su); t = mix(t, vec3(1.0), g * 0.95);
+            c = mix(c, t, qui); a = max(a, qui);
+          }
+          if (a < 0.01) discard; gl_FragColor = vec4(c, a);
           #include <colorspace_fragment>
         }` }));
     // la cornice rossa degli ultimi secondi: solo ai bordi della vista
@@ -185,16 +170,11 @@ export class Effetti {
   }
   // puntini dall'indice in avanti: fanno vedere dove si sta mirando
   mira(da, dir, lunga, preso) { this.traccia.visible = !!da; if (da) this.traccia.children.forEach((b, i) => { b.position.copy(da).addScaledVector(dir, 0.12 + (lunga - 0.12) * i / 13); b.scale.setScalar(0.8 + i * 0.22); b.material.color.set(preso ? "#ffd23f" : "#fff1dc"); }); }
-  forgia() { // forma della saetta: spezzata che si divide sempre più fine, con qualche ramo
-    const pezzi = [], spezza = (a, b, amp, n, ramo) => {
-      if (!n) { pezzi.push([a, b, ramo]); return; } const m = a.clone().lerp(b, 0.42 + Math.random() * 0.16), l = a.distanceTo(b); m.x += (Math.random() - 0.5) * amp * l; m.z += (Math.random() - 0.5) * amp * l; m.y += (Math.random() - 0.5) * amp * l * 0.3;
-      spezza(a, m, amp, n - 1, ramo); spezza(m, b, amp, n - 1, ramo); if (!ramo && n > 1 && n < 5 && Math.random() < 0.5) { const e = m.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.5, -0.25 - Math.random() * 0.8, (Math.random() - 0.5) * 1.5).multiplyScalar(0.35 + n * 0.16)); spezza(m, e, 0.5, 3, 1); }
-    };
-    spezza(new THREE.Vector3(this.cade.x + (Math.random() - 0.5) * 0.9, 5, this.cade.z + (Math.random() - 0.5) * 0.9), this.cade.clone(), 0.42, 5, 0);
-    for (const s of this.saetta) { s.count = Math.min(RAMI, pezzi.length); for (let i = 0; i < s.count; i++) { const [a, b, ramo] = pezzi[i], d = b.clone().sub(a), l = d.length(); s.setMatrixAt(i, M.compose(a, Q.setFromUnitVectors(ALTO, d.normalize()), SC.set(ramo ? 0.5 : 1, l * 1.03, ramo ? 0.5 : 1))); } s.instanceMatrix.needsUpdate = true; }
-  }
-  colpisci(a) { // tre scariche in poco più di mezzo secondo, ogni volta con una forma diversa
-    this.cade = a.clone(); this.lampo = 0.75; this.scarica = 3; this.forgia(); this.faville = Array.from({ length: 36 }, () => ({ p: a.clone(), v: new THREE.Vector3().randomDirection().multiplyScalar(0.6 + Math.random() * 1.8) })); for (const f of this.faville) f.v.y = Math.abs(f.v.y); this.scintille.visible = true;
+  // il colore della squadra che ha lanciato: scarpe della fuga e sciarpe dei piccioni
+  tingi(id, c) { if (id === "fuga") this.gambe.tingi(c); if (id === "piccione") for (const p of this.piccioni) p.tingi(c); }
+  forgia() { this.saetta.forgia(this.cade, this.occhi); }
+  colpisci(a, occhi) { // tre scariche in poco più di mezzo secondo, ogni volta con una forma diversa
+    this.cade = a.clone(); this.occhi.copy(occhi); this.lampo = 0.75; this.scarica = 3; this.forgia(); this.faville = Array.from({ length: 36 }, () => ({ p: a.clone(), v: new THREE.Vector3().randomDirection().multiplyScalar(0.6 + Math.random() * 1.8) })); for (const f of this.faville) f.v.y = Math.abs(f.v.y); this.scintille.visible = true;
   }
   // il disegno corre: (x, z) dove sta, h altezza delle anche, l larghezza, y direzione, f fase della corsa, k quanto sono uscite le gambe
   corri(d) {
@@ -218,7 +198,7 @@ export class Effetti {
       let vive = 0; this.volo.forEach((f, i) => { if (!f) { this.piume.setMatrixAt(i, M.makeScale(0, 0, 0)); return; } f.eta += dt; f.v.multiplyScalar(Math.exp(-dt * 2.6)); f.v.y -= 0.55 * dt; f.p.addScaledVector(f.v, dt); f.p.x += Math.sin(t * 4 + f.a) * 0.15 * dt; const k = Math.max(0, 1 - f.eta / 2.6); if (k) vive++; else this.volo[i] = null; this.piume.setMatrixAt(i, M.compose(f.p, Q.setFromAxisAngle(f.r, f.a + t * 3), SC.setScalar(Math.min(1, k * 3)))); });
       this.piume.instanceMatrix.needsUpdate = true; if (!vive) this.piume.visible = false;
     }
-    if (this.lampo > 0) { this.lampo -= dt; const f = Math.floor(this.lampo / 0.25); if (f < this.scarica - 1 && this.lampo > 0) { this.scarica = f + 1; this.forgia(); } const q = (this.lampo % 0.25) / 0.25; for (const s of this.saetta) s.visible = this.lampo > 0 && q > 0.3; } else for (const s of this.saetta) s.visible = false;
+    if (this.lampo > 0) { this.lampo -= dt; const f = Math.floor(this.lampo / 0.25); if (f < this.scarica - 1 && this.lampo > 0) { this.scarica = f + 1; this.forgia(); } const q = (this.lampo % 0.25) / 0.25; this.saetta.gruppo.visible = this.lampo > 0 && q > 0.3; } else this.saetta.gruppo.visible = false;
     if (this.scintille.visible) { let vive = 0; this.faville.forEach((f, i) => { f.v.y -= 5 * dt; f.p.addScaledVector(f.v, dt); f.eta = (f.eta || 0) + dt; const k = Math.max(0, 1 - f.eta / 0.9); if (k) vive++; this.scintille.setMatrixAt(i, M.compose(f.p, Q.identity(), SC.setScalar(k))); }); this.scintille.instanceMatrix.needsUpdate = true; if (!vive) this.scintille.visible = false; }
     this.telo.visible = this.sporco.a > 0.01 && this.sporco.k > 0; this.telo.material.uniforms.uK.value = this.sporco.k; this.telo.material.uniforms.uA.value = this.sporco.a;
   }

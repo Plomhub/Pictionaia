@@ -76,7 +76,7 @@ export class Finale {
   creaVetro() {
     if (this.rv) return; this.rv = new THREE.WebGLRenderer({ canvas: this.vetro, antialias: true, alpha: true }); this.sv = new THREE.Scene(); this.sv.add(new THREE.HemisphereLight("#ffffff", "#8a7ab4", 2.4)); const l = new THREE.DirectionalLight("#ffffff", 1.8); l.position.set(-2, 4, 6); this.sv.add(l);
     this.foglietti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.2), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), CORIANDOLI); this.foglietti.frustumCulled = false; this.sv.add(this.foglietti); this.fogli = Array(CORIANDOLI).fill(null); this.giroF = 0; this.foglietti.setColorAt(0, new THREE.Color("#fff"));
-    this.piccioni = [0, 1, 2].map((i) => { const p = creaPiccione(); p.scale.setScalar(5.2); p.sfasa = i * 1.7; this.sv.add(p); return p; });
+    this.piccioni = [0, 1, 2].map((i) => { const p = creaPiccione(); p.scale.setScalar(5.2); p.tingi("#ffd23f"); p.sfasa = i * 1.7; this.sv.add(p); return p; });
   }
   coriandolo(x, y, vx, vy) {
     const i = this.giroF = (this.giroF + 1) % CORIANDOLI; this.fogli[i] = { p: new THREE.Vector3(x, y, caso(-1, 1.5)), v: new THREE.Vector3(vx, vy, caso(-0.5, 0.5)), a: new THREE.Vector3().randomDirection(), g: caso(3, 9), o: caso(0, 6), t: 0 };
