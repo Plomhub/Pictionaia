@@ -6,7 +6,7 @@ import { Disegno, stanza } from "./tratti.js";
 import { COLORI, NOMI, conA, conArticolo } from "./squadre.js";
 import { VERSIONE, DISPETTI, ICONE, TINTE, acceso, batticuore, ripulisci } from "./opzioni.js";
 import { Attrezzo } from "./pennello.js";
-import { Effetti, spari, saetta, thwip, passetti, spruzzo, ladro, tuba, frulla, impazzisci, schizzo, sporca } from "./effetti.js";
+import { Effetti, spari, saetta, thwip, passetti, spruzzo, slurp, ladro, tuba, frulla, impazzisci, schizzo, sporca } from "./effetti.js";
 import { Musica, SCELTE } from "./musica.js";
 import { Finale, calcolaPremi, esempio } from "./finale.js";
 
@@ -192,6 +192,7 @@ export function avvia(app) {
     if (m.t === "getto") { effetti.smorza(m.i); disegno.spruzza(v3.fromArray(m.da).clone(), new THREE.Vector3().fromArray(m.a)); spruzzo(audio, uscita, splash); return; }
     if (m.t === "fatto") { if (S.fase === "esito" && !S.pausa && S.turno === m.turno && S.turno + 1 < S.O.turni * S.O.n) comando({ c: "avanti" }); return; }
     if (m.t === "spegni") { effetti.spegni(); if (m.da) { disegno.spruzza(v3.fromArray(m.da).clone(), m.a && new THREE.Vector3().fromArray(m.a)); spruzzo(audio, uscita, splash); } return; }
+    if (m.t === "liscia") { if (disegno.liscia()) slurp(audio, uscita); return; }
     if (["s", "p", "u", "clr", "rot", "acqua"].includes(m.t)) {
       if (m.t === "acqua") { disegno.sciogli(v3.fromArray(m.da).clone()); spruzzo(audio, uscita, splash); return; }
       if (m.t === "rot") { rotazione.p.fromArray(m.p); rotazione.q.fromArray(m.q); return; }
