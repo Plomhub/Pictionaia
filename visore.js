@@ -237,23 +237,27 @@ export async function avvia(app, codice) {
       x.save(); x.translate(48, 48); x.scale(7, 7); x.fillStyle = DITO.colore; x.fill(new Path2D(DITO.d)); x.restore();
     });
   }
-  function getta(da) { // l'acqua scioglie il disegno. Se c'è un incendio, invece, lo spegne e basta
+  function getta(da, a) { // l'acqua scioglie il disegno. Se c'è un incendio, invece, lo spegne e basta
     if (fuochi || performance.now() < grazia) {
-      if (fuochi) { finitoDispetto("incendio"); annuncia("Incendio spento!", 2000); occasioneDito("incendio", true); grazia = performance.now() + 5000; } else annuncia("Disegno ancora protetto", 1500); fuochi = null; effetti.spegni(); disegno.spruzza(da.clone()); filo.invia({ t: "spegni", da: da.toArray().map((n) => Math.round(n * 1000) / 1000) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35)); return;
+      if (fuochi) { finitoDispetto("incendio"); annuncia("Incendio spento!", 2000); occasioneDito("incendio", true); grazia = performance.now() + 5000; } else annuncia("Disegno ancora protetto", 1500); fuochi = null; effetti.spegni(); disegno.spruzza(da.clone(), a); filo.invia({ t: "spegni", da: da.toArray().map(tre), a: a?.toArray().map(tre) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35)); return;
     }
     fineTratto(); disegno.sciogli(da.clone()); filo.invia({ t: "acqua", da: da.toArray().map((n) => Math.round(n * 1000) / 1000) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35));
   }
-  // l'acqua a mira: si punta tenendo il fuoco appena sopra il bordo del barattolo, e ogni lancio in avanti ne spegne uno
-  const LA = new THREE.Vector3(), LD = new THREE.Vector3(), LF = new THREE.Vector3(), LM = new THREE.Vector3(); let miraA = { i: -1, t: 0 };
-  function miraAcqua() {
-    secchio.updateMatrixWorld(); secchio.localToWorld(LA.set(0, 0.08, 0)); secchio.localToWorld(LD.set(0, 0.12, 0)).sub(testa).normalize(); let i = -1, best = 0.985; // 10 gradi di tolleranza
-    fuochi.c.forEach((c, k) => { if (!c) return; disegno.gruppo.localToWorld(LF.copy(c)).y += 0.03; const x = LM.copy(LF).sub(testa).normalize().dot(LD); if (x > best) { best = x; i = k; } });
-    if (i >= 0) { miraA = { i, t: performance.now() }; disegno.gruppo.localToWorld(LF.copy(fuochi.c[i])).y += 0.03; } else LF.copy(testa).addScaledVector(LD, 1.2);
-    LM.copy(LF).sub(LA); const l = LM.length(); effetti.mira(i < 0 ? LA : null, LM.normalize(), Math.max(0.16, l)); /* sul bersaglio basta il cerchio */ effetti.mirino.visible = i >= 0; if (i >= 0) { effetti.mirino.position.copy(LF); effetti.mirino.scale.setScalar(0.42); effetti.mirino.lookAt(testa); }
+  // l'acqua a mira: conta la direzione dalla spalla alla boccia. La parabola arriva sul fuoco più vicino a quella direzione, e ogni lancio in avanti ne spegne uno
+  const LA = new THREE.Vector3(), LD = new THREE.Vector3(), LF = new THREE.Vector3(), LM = new THREE.Vector3(), LS = new THREE.Vector3(); let miraA = { i: -1, t: 0, altro: -1, da: 0 };
+  const fiamma = (i) => disegno.gruppo.localToWorld(LF.copy(fuochi.c[i])).setY(LF.y + 0.03);
+  function miraAcqua(lato) {
+    const adesso = performance.now(); secchio.updateMatrixWorld(); secchio.localToWorld(LA.set(0, 0.08, 0));
+    LS.set(lato === "left" ? -0.1 : 0.1, 0, 0).applyQuaternion(testaQ).setY(-0.2).add(testa); LD.copy(LA).sub(LS).addScaledVector(LM.set(0, 0, -1).applyQuaternion(testaQ), 0.15).normalize(); // un po' conta anche dove si guarda
+    const fuori = (i) => LM.copy(fiamma(i)).sub(LS).angleTo(LD); let i = -1, best = 0.6; fuochi.c.forEach((c, k) => { if (!c) return; const x = fuori(k); if (x < best) { best = x; i = k; } }); // 34 gradi di tolleranza
+    const prima = miraA.i; // si cambia fuoco solo se l'altro è nettamente più vicino, e per più di un attimo: durante il lancio la mano si sposta
+    if (i >= 0 && prima >= 0 && i !== prima && fuochi.c[prima] && fuori(prima) < 0.7) { if (best > fuori(prima) * 0.8) miraA.altro = -1; else if (miraA.altro !== i) { miraA.altro = i; miraA.da = adesso; } if (miraA.altro < 0 || adesso - miraA.da < 130) i = prima; }
+    if (i >= 0) { if (i !== prima) miraA.altro = -1; miraA.i = i; miraA.t = adesso; fiamma(i); } else LF.copy(LS).addScaledVector(LD, 1.2);
+    effetti.arco(LA, LF, i >= 0); effetti.mirino.visible = i >= 0; if (i >= 0) { effetti.mirino.position.copy(LF); effetti.mirino.scale.setScalar(0.42); effetti.mirino.lookAt(testa); }
   }
   function gettaMirando() { // restituisce true quando non resta nessun fuoco
-    const i = performance.now() - miraA.t < 350 && fuochi.c[miraA.i] ? miraA.i : -1, a = i < 0 ? LF.clone() : disegno.gruppo.localToWorld(fuochi.c[i].clone()), da = LA.clone(); miraA.i = -1;
-    if (i >= 0) fuochi.c[i] = null; const restano = fuochi.c.filter(Boolean).length; if (!restano) { getta(da); return true; }
+    const i = performance.now() - miraA.t < 350 && fuochi.c[miraA.i] ? miraA.i : -1, a = (i < 0 ? LF : fiamma(i)).clone(), da = LA.clone(); miraA.i = -1;
+    if (i >= 0) fuochi.c[i] = null; const restano = fuochi.c.filter(Boolean).length; if (!restano) { getta(da, a); return true; }
     effetti.smorza(i); disegno.spruzza(da, a); filo.invia({ t: "getto", i, da: da.toArray().map(tre), a: a.toArray().map(tre) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35)); annuncia(i < 0 ? "Mancato! Mira meglio" : `Spento! Ne ${restano === 1 ? "resta 1" : `restano ${restano}`}`, 1500); return false;
   }
   function fruscio(dura, vol) { // rumore d'acqua
@@ -712,7 +716,7 @@ export async function avvia(app, codice) {
         const passo = s - giro.estremo; if (giro.verso >= 0 ? passo > 0 : passo < 0) giro.estremo = s; // si continua nello stesso verso
         if (giro.verso >= 0 ? passo < -0.04 : passo > 0.04) { giro.verso = passo < 0 ? -1 : 1; giro.estremo = s; giro.quando = ora; schizzo = 1; if (giro.verso > 0) giro.colpi++; if (giro.colpi < 3) fruscio(0.16, 0.12); }
         if (ora - giro.quando > 2000) { giro.colpi = 0; giro.verso = 0; giro.estremo = s; giro.quando = ora; }
-        if (fuochi && S.O.mira_incendio) { miraAcqua(); if (giro.colpi) { giro.colpi = 0; if (gettaMirando()) { giro = null; secchio.visible = false; effetti.mira(null); effetti.mirino.visible = false; } } }
+        if (fuochi && S.O.mira_incendio) { miraAcqua(penna.lato); if (giro.colpi) { giro.colpi = 0; if (gettaMirando()) { giro = null; secchio.visible = false; effetti.mira(null); effetti.mirino.visible = false; } } }
         else if (giro.colpi >= 3) { getta(secchio.localToWorld(V2.set(0, 0.08, 0))); giro = null; secchio.visible = false; }
       } else if (giro?.tipo === "spingi") { if (vuole === "spingi") portaColPalmo(penna.telaio, ora, dt); }
       else if (giro || sx || sy) {

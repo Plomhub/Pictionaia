@@ -118,6 +118,7 @@ export class Effetti {
     // piccioni e piume
     this.piccioni = Array.from({ length: STORMO }, () => { const p = creaPiccione(); p.battito = 1; p.sfasa = Math.random() * 6; scena.add(p); return p; });
     this.traccia = new THREE.Group(); for (let i = 0; i < 14; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 5), new THREE.MeshBasicMaterial({ color: "#fff1dc", fog: false, transparent: true, opacity: 0.9 })); this.traccia.add(b); } this.traccia.visible = false; scena.add(this.traccia);
+    this.parabola = new THREE.Group(); { const g = new THREE.CylinderGeometry(0.0045, 0.0045, 1, 6), m = this.inchiostro = new THREE.MeshBasicMaterial({ color: "#fff1dc", fog: false }); for (let i = 0; i < 24; i++) this.parabola.add(new THREE.Mesh(g, m)); } this.parabola.visible = false; scena.add(this.parabola);
     // gambe e ragnatela
     this.gambe = creaGambe(); scena.add(this.gambe); this.tela = creaTela(); scena.add(this.tela); this.filo = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 1, 6).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: "#ffffff", fog: false })); this.filo.visible = false; scena.add(this.filo);
     this.mirino = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.008, 6, 40), new THREE.MeshBasicMaterial({ color: "#ffd23f", fog: false })); this.mirino.visible = false; scena.add(this.mirino);
@@ -170,7 +171,13 @@ export class Effetti {
     for (let i = 0; i < PIUME; i++) this.volo[da + i] = { p: p.clone(), v: new THREE.Vector3().randomDirection().multiplyScalar(0.7 + Math.random() * 1.3), r: new THREE.Vector3().randomDirection(), a: Math.random() * 6, eta: 0 };
   }
   // puntini dall'indice in avanti: fanno vedere dove si sta mirando
-  mira(da, dir, lunga, preso) { this.traccia.visible = !!da; if (da) this.traccia.children.forEach((b, i) => { b.position.copy(da).addScaledVector(dir, 0.12 + (lunga - 0.12) * i / 13); b.scale.setScalar(0.8 + i * 0.22); b.material.color.set(preso ? "#ffd23f" : "#fff1dc"); }); }
+  mira(da, dir, lunga, preso) { this.parabola.visible = false; this.traccia.visible = !!da; if (da) this.traccia.children.forEach((b, i) => { b.position.copy(da).addScaledVector(dir, 0.12 + (lunga - 0.12) * i / 13); b.scale.setScalar(0.8 + i * 0.22); b.material.color.set(preso ? "#ffd23f" : "#fff1dc"); }); }
+  // parabola tratteggiata, poco curva, dalla boccia d'acqua al fuoco: gialla quando è sul bersaglio
+  arco(da, a, preso) {
+    const l = da.distanceTo(a), h = Math.min(0.2, Math.max(0.03, l * 0.14)), n = Math.min(24, Math.max(5, Math.round(l / 0.045))), su = (t, o) => { o.lerpVectors(da, a, t).y += 4 * h * t * (1 - t); return o; }, p = this.arcoP ??= new THREE.Vector3(), q = this.arcoQ ??= new THREE.Vector3();
+    this.parabola.visible = true; this.inchiostro.color.set(preso ? "#ffd23f" : "#fff1dc");
+    this.parabola.children.forEach((b, i) => { if (!(b.visible = i < n)) return; su((i + 0.3) / n, p); su((i + 0.9) / n, q); b.position.copy(p).add(q).multiplyScalar(0.5); q.sub(p); const s = q.length(); b.scale.set(Math.max(1, l), s, Math.max(1, l)); b.quaternion.setFromUnitVectors(ALTO, q.divideScalar(s || 1)); });
+  }
   // il colore della squadra che ha lanciato: scarpe della fuga e sciarpe dei piccioni
   tingi(id, c) { if (id === "fuga") this.gambe.tingi(c); if (id === "piccione") for (const p of this.piccioni) p.tingi(c); }
   forgia() { this.saetta.forgia(this.cade, this.occhi); }
@@ -187,7 +194,7 @@ export class Effetti {
     this.filo.visible = this.tela.visible = !!da; if (!da) return; v.copy(a).sub(da); const l = v.length(); this.filo.position.copy(da); this.filo.quaternion.setFromUnitVectors(ALTO, v.normalize()); this.filo.scale.set(1, Math.max(0.01, l * k), 1);
     this.tela.position.copy(da).addScaledVector(v, l * k); this.tela.lookAt(da); this.tela.scale.setScalar(Math.max(0.03, r * (0.12 + 0.88 * Math.max(0, (k - 0.55) / 0.45))));
   }
-  pulisci() { this.spegni(); for (const p of this.piccioni) p.visible = false; this.mirino.visible = this.traccia.visible = false; this.corri(null); this.tessi(null); this.sporco.k = this.sporco.a = 0; }
+  pulisci() { this.spegni(); for (const p of this.piccioni) p.visible = false; this.mirino.visible = this.traccia.visible = this.parabola.visible = false; this.corri(null); this.tessi(null); this.sporco.k = this.sporco.a = 0; }
   aggiorna(dt) {
     this.t += dt; const t = this.t;
     if (this.fuoco.visible) for (const l of this.lingue) {
