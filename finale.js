@@ -14,8 +14,8 @@ const macchia = () => { const riv = [[-34, 11], [-14, 15], [6, 10], [22, 14], [3
   return `<svg viewBox="0 0 200 190" aria-hidden="true"><g class="rivoli" fill="none" stroke="#dcd9c0" stroke-linecap="round">${riv}</g><g class="chiazza"><g transform="${Math.random() < 0.5 ? "" : "translate(200) scale(-1 1)"}"><path d="M40 42Q36 22 62 24 78 8 100 18 124 6 140 24 166 24 160 44 166 62 140 60 122 72 100 62 76 72 62 60 38 62 40 42Z" fill="#e8e5d2"/><path d="M52 50Q66 40 80 52 98 44 112 56 100 64 84 60 64 66 52 50Z" fill="#c3c08f"/>${Array.from({ length: 7 }, () => `<circle cx="${caso(56, 150)}" cy="${caso(28, 58)}" r="${caso(1.5, 4.5)}" fill="${uno(["#8a8752", "#6f6c3e", "#b4b282"])}"/>`).join("")}<path d="M58 31q12-6 22-3M112 25q12-3 20 3" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g></g></svg>`; };
 
 export class Finale {
-  constructor({ app, tela, audio, nota, rumore, coo, splat }) {
-    Object.assign(this, { app, audio, nota, rumore, coo, splat, attivo: false, t: 0, coda: [], suonano: [] });
+  constructor({ app, tela, audio, nota, rumore, coo, splat, musica }) {
+    Object.assign(this, { musica, app, audio, nota, rumore, coo, splat, attivo: false, t: 0, coda: [], suonano: [] });
     this.div = document.createElement("div"); this.div.id = "finale"; this.div.hidden = true; tela.after(this.div);
     this.vetro = document.createElement("canvas"); this.vetro.id = "vetro"; this.vetro.hidden = true; this.div.after(this.vetro);
     // cielo, fuochi e disegni
@@ -146,7 +146,7 @@ export class Finale {
     const nome = pari ? elenco(this.primi.map((s) => s.nome)) : conArticolo(this.primi[0]) + "!", sopra = pari ? "Pareggio! Vincono in " + (this.primi.length === 2 ? "due" : this.primi.length === 3 ? "tre" : "quattro") : this.primi[0].plurale ? "Vincono" : "Vince";
     const fila = [...S].sort((a, b) => b.punti - a.punti).map((s) => `<li class="${s.punti === this.min ? "ultimo" : ""}" style="--c:${COLORI[s.i]}"><em>${1 + S.filter((x) => x.punti > s.punti).length}°</em><span>${testo(s.nome)}</span><b>${s.punti}</b></li>`).join("");
     this.div.dataset.atto = "festa"; this.div.innerHTML = `<div class="flash"></div><header><small>${sopra}</small><h1 style="--c:${COLORI[this.primi[0].i]};--n:${Math.max(6, nome.length)}">${pari ? elenco(this.primi.map((s) => `<span style="color:${COLORI[s.i]}">${testo(s.nome)}</span>`)) : testo(nome)}</h1></header><section class="mezzo" aria-live="polite"></section><ol class="fila" style="--l:${S.reduce((a, s) => a + s.nome.length + 7, 0)}">${fila}</ol>`;
-    this.piatto(0.5); this.fanfara(); this.poi(t + 0.4, () => this.applauso(6)); for (const q of [0, 0.4, 1, 2.1]) this.poi(t + q, () => this.cannonata());
+    this.piatto(0.5); if (!this.musica?.()) this.fanfara(); /* con la musica la fanfara stonerebbe */ this.poi(t + 0.4, () => this.applauso(6)); for (const q of [0, 0.4, 1, 2.1]) this.poi(t + q, () => this.cannonata());
     let T = t + 5; if (this.min >= 0) { this.poi(T, () => this.stormo()); T += 8; } else T += 3;
     for (const p of this.dati.premi) { this.poi(T, () => this.premio(p)); T += 4; } this.poi(T, () => this.apriGalleria());
   }

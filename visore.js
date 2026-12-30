@@ -5,6 +5,7 @@ import { Disegno, Tratto, MAX_PUNTI, mm, stanza } from "./tratti.js";
 import { COLORI, conA } from "./squadre.js";
 import { chiediCodice } from "./gioco.js";
 import { VERSIONE, batticuore, DITO, TINTE, ORDINE, acceso } from "./opzioni.js";
+import { Musica } from "./musica.js";
 import { Effetti, spari, saetta, soffio, thwip, passetti, spruzzo, ladro, tuba, pernacchia, frulla, impazzisci, sporca } from "./effetti.js";
 
 const NERO = 11; // ha un filo chiaro attorno, altrimenti sullo sfondo scuro non si vede
@@ -77,17 +78,18 @@ export async function avvia(app, codice) {
 
   const testa = new THREE.Vector3(), testaQ = new THREE.Quaternion();
 
+  let audio, musica = null, cambioFase = 0, fatto = 0;
   // --- partita ---
   let S = null, capo = "", vecchia = false, ricevuto = 0, battito = -1, parola = null, offerta = null, chiuse = [], posa = true;
   const filo = new Filo(codice, "visore", {
-    stato: (s) => { rete = s; pagina(); if (s === "collegato") { filo.invia({ t: "clr" }); for (const t of disegno.tratti.values()) filo.invia(t.dati()); inviaRotazione(); } },
+    stato: (s) => { rete = s; pagina(); if (s !== "collegato") seguiMusica(null); if (s === "collegato") { filo.invia({ t: "clr" }); for (const t of disegno.tratti.values()) filo.invia(t.dati()); inviaRotazione(); } },
     messaggio: (m) => {
       if (m.t === "ricentra") posa = true;
       else if (m.t === "dispetto") subisci(m);
       else if (m.t === "chiusa") { (tasti[m.motivo] || tasti.passa)();
         filo.invia({ t: "rivela", n: m.n, parola: parola?.p ?? "?" }); parola = null; offerta = null; pulisci();
       } else if (m.t === "stato") {
-        const prima = S; S = m.S; if ((m.capodanno?.fase || "") !== capo) { capo = m.capodanno?.fase || ""; if (capo) annuncia(capo === "conta" ? "È quasi mezzanotte! Togliti il visore" : `Buon ${m.capodanno.anno}!`, 9000); } if (vecchia !== (m.ver !== VERSIONE)) { vecchia = !vecchia; pagina(); } ricevuto = performance.now(); tingi(["pronto", "gioco", "esito"].includes(S.fase) ? COLORI[S.turno % S.O.n] : null);
+        const prima = S; S = m.S; seguiMusica(m.musica); if (prima?.fase !== S.fase) cambioFase = performance.now(); if ((m.capodanno?.fase || "") !== capo) { capo = m.capodanno?.fase || ""; if (capo) annuncia(capo === "conta" ? "È quasi mezzanotte! Togliti il visore" : `Buon ${m.capodanno.anno}!`, 9000); } if (vecchia !== (m.ver !== VERSIONE)) { vecchia = !vecchia; pagina(); } ricevuto = performance.now(); tingi(["pronto", "gioco", "esito"].includes(S.fase) ? COLORI[S.turno % S.O.n] : null);
         if (S.fase !== "gioco") { offerta = null; if (S.fase !== "esito") parola = null; fineTratto(); if (S.fase === "pronto" || S.fase === "attesa") if (disegno.tratti.size) pulisci(); }
         else if (S.punti != null && !parola) filo.invia({ t: "persa" });
         else if (S.punti == null && !parola && !offerta) offerta = pesca();
@@ -100,8 +102,11 @@ export async function avvia(app, codice) {
     }
   });
   diversa = () => vecchia;
+  // la musica segue quella della TV, ma solo mentre si è in VR
+  let brano = null, inVR = false; function seguiMusica(b = brano) { brano = b; if (!musica) return; if (S) musica.volume(S.O.musicaVolume / 10); musica.suona(inVR && b ? b.n : null, b?.t); }
   function scegli(i) {
-    if (!offerta || S?.punti != null || !filo.aperto) return; parola = { p: offerta[i], punti: S.O["p" + i] }; offerta = null; tasti.parola(); if (!S.parole?.length && S.O.pollici && aiuti() && aMani()) annuncia(POLLICI, 6000); // il promemoria, alla prima parola di ogni turno posa = true; colore = 1; ruota = false;
+    if (!offerta || S?.punti != null || !filo.aperto) return; parola = { p: offerta[i], punti: S.O["p" + i] }; offerta = null; tasti.parola(); if (!S.parole?.length && S.O.pollici && aiuti() && aMani()) annuncia(POLLICI, 6000); // il promemoria, alla prima parola di ogni turno
+    posa = true; colore = 1; ruota = false; // boccetta piena a ogni parola
     salva("usate", [...new Set([...(leggi("usate") || []), parola.p])]);
     filo.invia({ t: "scelta", i });
   }
@@ -112,7 +117,6 @@ export async function avvia(app, codice) {
   const seme = Math.random().toString(36).slice(2, 6), liscia = new THREE.Vector3();
   const puoDisegnare = () => S?.fase === "gioco" && !!parola && !S.pausa;
   function nuovoTratto(g) { const t = new Tratto({ id: seme + ++conta, g: g ?? seme + conta, c: TINTE[tinta], w: SPESSORI[spessore] }); disegno.metti(t); return t; }
-  let audio;
   function suono(da, a, dura, vol = 0.2) {
     if (audio?.state !== "running") return; const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
     o.frequency.setValueAtTime(da, t); o.frequency.exponentialRampToValueAtTime(a, t + dura); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dura); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dura);
@@ -196,13 +200,13 @@ export async function avvia(app, codice) {
     annuncia("Scappa! Mano da ragno, scuotila e tira", 5000, "Scappa!"); suono(500, 950, 0.25, 0.25); if (audio) passetti(audio, audio.destination, 0.5);
   }
   function fineFuga() { if (!fuga) return; const p = fuga.da; disegno.poni(p.x, p.y, p.z); fuga = null; mosso = true; effetti.corri(null); effetti.tessi(null); filo.invia({ t: "gambe", d: null }); filo.invia({ t: "tela", da: null }); finitoDispetto("fuga"); }
-  function accendi() { // due o tre focolai, il più possibile lontani tra loro
+  function accendi() { // da uno a cinque focolai, il più possibile lontani tra loro; su un disegno piccolissimo possono essere meno
     const punti = [...disegno.tratti.values()].flatMap((t) => t.punti); if (!punti.length) return finitoDispetto("incendio");
-    const c = [punti[Math.floor(Math.random() * punti.length)].clone()]; while (c.length < 3) { let m = null, dm = 0.12; for (const p of punti) { const d = Math.min(...c.map((x) => x.distanceTo(p))); if (d > dm) { dm = d; m = p; } } if (!m) break; c.push(m.clone()); }
-    fuochi = { c, t: 0, inviato: 0 }; effetti.accendi(c); filo.invia({ t: "fuoco", p: c.flatMap(mm) }); annuncia("Al fuoco! Getta l'acqua", 4500, "Al fuoco!"); fruscio(0.8, 0.3);
+    const c = [punti[Math.floor(Math.random() * punti.length)].clone()]; while (c.length < (S.O.fuochi_incendio || 3)) { let m = null, dm = 0.05; for (const p of punti) { const d = Math.min(...c.map((x) => x.distanceTo(p))); if (d > dm) { dm = d; m = p; } } if (!m) break; c.push(m.clone()); }
+    fuochi = { c, t: 0, inviato: 0 }; effetti.accendi(c); filo.invia({ t: "fuoco", p: c.flatMap(mm) }); annuncia(S.O.mira_incendio ? "Al fuoco! Mira e getta l'acqua" : "Al fuoco! Getta l'acqua", 4500, "Al fuoco!"); fruscio(0.8, 0.3);
   }
   function brucia() { // le parti vicine ai focolai spariscono
-    fineTratto(); const R = 0.095, c = fuochi.c; fuochi = null; effetti.spegni(); filo.invia({ t: "spegni" });
+    fineTratto(); const R = 0.095, c = fuochi.c.filter(Boolean); fuochi = null; grazia = performance.now() + 5000; effetti.spegni(); filo.invia({ t: "spegni" });
     ritaglia(c.map((x) => ({ c: x, r: R })));
     finitoDispetto("incendio"); suono(200, 60, 0.6, 0.3); occasioneDito("incendio", false);
   }
@@ -235,9 +239,22 @@ export async function avvia(app, codice) {
   }
   function getta(da) { // l'acqua scioglie il disegno. Se c'è un incendio, invece, lo spegne e basta
     if (fuochi || performance.now() < grazia) {
-      if (fuochi) { finitoDispetto("incendio"); annuncia("Incendio spento!", 2000); occasioneDito("incendio", true); } fuochi = null; grazia = performance.now() + 2000; effetti.spegni(); disegno.spruzza(da.clone()); filo.invia({ t: "spegni", da: da.toArray().map((n) => Math.round(n * 1000) / 1000) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35)); return;
+      if (fuochi) { finitoDispetto("incendio"); annuncia("Incendio spento!", 2000); occasioneDito("incendio", true); grazia = performance.now() + 5000; } else annuncia("Disegno ancora protetto", 1500); fuochi = null; effetti.spegni(); disegno.spruzza(da.clone()); filo.invia({ t: "spegni", da: da.toArray().map((n) => Math.round(n * 1000) / 1000) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35)); return;
     }
     fineTratto(); disegno.sciogli(da.clone()); filo.invia({ t: "acqua", da: da.toArray().map((n) => Math.round(n * 1000) / 1000) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35));
+  }
+  // l'acqua a mira: si punta tenendo il fuoco appena sopra il bordo del barattolo, e ogni lancio in avanti ne spegne uno
+  const LA = new THREE.Vector3(), LD = new THREE.Vector3(), LF = new THREE.Vector3(), LM = new THREE.Vector3(); let miraA = { i: -1, t: 0 };
+  function miraAcqua() {
+    secchio.updateMatrixWorld(); secchio.localToWorld(LA.set(0, 0.08, 0)); secchio.localToWorld(LD.set(0, 0.12, 0)).sub(testa).normalize(); let i = -1, best = 0.985; // 10 gradi di tolleranza
+    fuochi.c.forEach((c, k) => { if (!c) return; disegno.gruppo.localToWorld(LF.copy(c)).y += 0.03; const x = LM.copy(LF).sub(testa).normalize().dot(LD); if (x > best) { best = x; i = k; } });
+    if (i >= 0) { miraA = { i, t: performance.now() }; disegno.gruppo.localToWorld(LF.copy(fuochi.c[i])).y += 0.03; } else LF.copy(testa).addScaledVector(LD, 1.2);
+    LM.copy(LF).sub(LA); const l = LM.length(); effetti.mira(i < 0 ? LA : null, LM.normalize(), Math.max(0.16, l)); /* sul bersaglio basta il cerchio */ effetti.mirino.visible = i >= 0; if (i >= 0) { effetti.mirino.position.copy(LF); effetti.mirino.scale.setScalar(0.42); effetti.mirino.lookAt(testa); }
+  }
+  function gettaMirando() { // restituisce true quando non resta nessun fuoco
+    const i = performance.now() - miraA.t < 350 && fuochi.c[miraA.i] ? miraA.i : -1, a = i < 0 ? LF.clone() : disegno.gruppo.localToWorld(fuochi.c[i].clone()), da = LA.clone(); miraA.i = -1;
+    if (i >= 0) fuochi.c[i] = null; const restano = fuochi.c.filter(Boolean).length; if (!restano) { getta(da); return true; }
+    effetti.smorza(i); disegno.spruzza(da, a); filo.invia({ t: "getto", i, da: da.toArray().map(tre), a: a.toArray().map(tre) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35)); annuncia(i < 0 ? "Mancato! Mira meglio" : `Spento! Ne ${restano === 1 ? "resta 1" : `restano ${restano}`}`, 1500); return false;
   }
   function fruscio(dura, vol) { // rumore d'acqua
     if (audio?.state !== "running") return; const t = audio.currentTime, b = audio.createBuffer(1, Math.ceil(audio.sampleRate * dura), audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -517,19 +534,23 @@ export async function avvia(app, codice) {
       b("m", "Mano", conCancella() ? 382 : 40, 648, conCancella() ? 218 : 560, () => { destra = destra === "right" ? "left" : "right"; salva("mancino", destra === "left"); tasti.mano(); });
     });
   }
+  const ultimoTurno = () => S.turno + 1 >= S.O.turni * S.O.n, fattoPronto = () => performance.now() - cambioFase > 1500; // appena finito il turno le dita sono ancora in movimento: il pulsante si accende dopo un attimo
   function disegnaGrande() {
     const p = grande, a = S ? S.turno % S.O.n : 0, nome = S?.squadre[a].nome, k = COLORI[a];
     const base = (t, s) => { p.riquadro(0, 0, 1200, 680, 60, S && S.fase !== "attesa" && S.fase !== "finale" ? k : "#54447f"); p.riquadro(12, 12, 1176, 656, 50, "#3a2d5c"); p.scritta(t, 600, 120, 84, "#fff1dc", 600, 1100); if (s) p.scritta(s, 600, 215, 46, "#cfc3ea", 500, 1100); };
     const modo = rete !== "collegato" ? "rete" : !S || S.fase === "attesa" ? "attesa" : S.fase === "gioco" ? (offerta ? "scelta" : "") : S.fase;
     grande.mesh.visible = !!modo && !(modo === "rete" && parola); if (!grande.mesh.visible) return;
-    p.disegna([modo, nome, S?.squadre[a].plurale, offerta, S?.iniziato && tempo(), aMani(), S?.parole.length].join(), () => {
+    p.disegna([modo, nome, S?.squadre[a].plurale, offerta, S?.iniziato && tempo(), aMani(), S?.parole.length, modo === "esito" && fattoPronto()].join(), () => {
       if (modo === "rete") base("Mi ricollego alla TV…", "Resta con il visore acceso, ci penso io.");
       if (modo === "attesa") base("Tutto pronto", "Dal telefono, ingranaggio e poi «Inizia».");
-      if (modo === "esito") base(S.O.parole > 1 ? "Turno finito!" : { ok: "Indovinata!", passa: "Turno finito" }[S.motivo] || "Tempo scaduto!", "Togli il visore e passalo all'altra squadra.");
+      if (modo === "esito") base(S.O.parole > 1 ? "Turno finito!" : { ok: "Indovinata!", passa: "Turno finito" }[S.motivo] || "Tempo scaduto!", ultimoTurno() ? "Era l'ultimo turno: togli il visore, il risultato arriva in TV." : "Premi FATTO e passa il visore all'altra squadra.");
+      if (modo === "esito" && !ultimoTurno()) {
+        const ok = fattoPronto(), su = ok && p.tasto("fatto", 330, 330, 540, 190, () => { fatto = performance.now(); tasti.pronto(); filo.invia({ t: "fatto", turno: S.turno }); }); p.x.globalAlpha = ok ? 1 : 0.3; p.riquadro(330, 330, 540, 190, 60, su ? "#fff1dc" : k); p.scritta("FATTO", 600, 428, 84, "#1f1733"); p.x.globalAlpha = 1;
+      }
       if (modo === "finale") base("Partita finita", "Il risultato è sulla TV.");
       if (modo === "pronto") {
         base(`Tocca ${conA(S.squadre[a])}`, aMani() ? "Punta il pulsante con la mano e unisci pollice e indice." : "Le parole le vedi solo tu. Punta il pulsante e premi il grilletto.");
-        const su = p.tasto("pronto", 330, 330, 540, 190, () => { tasti.pronto(); filo.invia({ t: "pronto" }); }); p.riquadro(330, 330, 540, 190, 60, su ? "#fff1dc" : k); p.scritta("Sono pronto", 600, 428, 74, "#1f1733");
+        const su = p.tasto("pronto", 330, 330, 540, 190, () => { if (performance.now() - fatto < 1500) return; tasti.pronto(); filo.invia({ t: "pronto" }); }); p.riquadro(330, 330, 540, 190, 60, su ? "#fff1dc" : k); p.scritta("Sono pronto", 600, 428, 74, "#1f1733");
       }
       if (modo === "scelta") {
         base(S.O.parole > 1 ? `Parola ${S.parole.length + 1} di ${S.O.parole}` : "Scegli cosa disegnare", S.iniziato ? `Il tempo corre: ${tempo()}` : "Il tempo parte quando scegli.");
@@ -672,7 +693,8 @@ export async function avvia(app, codice) {
         const passo = s - giro.estremo; if (giro.verso >= 0 ? passo > 0 : passo < 0) giro.estremo = s; // si continua nello stesso verso
         if (giro.verso >= 0 ? passo < -0.04 : passo > 0.04) { giro.verso = passo < 0 ? -1 : 1; giro.estremo = s; giro.quando = ora; schizzo = 1; if (giro.verso > 0) giro.colpi++; if (giro.colpi < 3) fruscio(0.16, 0.12); }
         if (ora - giro.quando > 2000) { giro.colpi = 0; giro.verso = 0; giro.estremo = s; giro.quando = ora; }
-        if (giro.colpi >= 3) { getta(secchio.localToWorld(V2.set(0, 0.08, 0))); giro = null; secchio.visible = false; }
+        if (fuochi && S.O.mira_incendio) { miraAcqua(); if (giro.colpi) { giro.colpi = 0; if (gettaMirando()) { giro = null; secchio.visible = false; effetti.mira(null); effetti.mirino.visible = false; } } }
+        else if (giro.colpi >= 3) { getta(secchio.localToWorld(V2.set(0, 0.08, 0))); giro = null; secchio.visible = false; }
       } else if (giro?.tipo === "spingi") { if (vuole === "spingi") portaColPalmo(penna.telaio, ora, dt); }
       else if (giro || sx || sy) {
         disegno.gruppo.localToWorld(disegno.scatola(scatola).getCenter(centroD));
@@ -782,13 +804,13 @@ export async function avvia(app, codice) {
         } else { vista = true; penna.raggio.getWorldPosition(DP); preso = mirato(DP, DY.set(0, 0, -1).applyQuaternion(penna.raggio.getWorldQuaternion(IQ))); }
       } else c.max = 0;
       if (preso && !vivi().includes(preso)) preso = null;
-      vista &&= !!S?.O.mirino; effetti.mira(vista ? DP : null, DY, preso ? preso.p.distanceTo(DP) - 0.15 : 6, !!preso); effetti.mirino.visible = vista && !!preso; if (preso) { effetti.mirino.position.copy(preso.p); effetti.mirino.lookAt(testa); }
+      vista &&= !!S?.O.mirino; effetti.mira(vista ? DP : null, DY, preso ? preso.p.distanceTo(DP) - 0.15 : 6, !!preso); effetti.mirino.visible = vista && !!preso; if (preso) { effetti.mirino.scale.setScalar(1); effetti.mirino.position.copy(preso.p); effetti.mirino.lookAt(testa); }
     }
     // la fuga
     if (fuga && !disegno.tratti.size) fineFuga();
     if (fuga && !fermo) {
       const g = fuga, corre = g.fase === "via" && g.t > 0.9; g.t += dt; g.k = Math.min(1, g.t / 0.5); let y = Math.atan2(g.dir.x, g.dir.z) - (g.fase === "via" ? Math.cos(g.t * 2.1) * 0.75 * Math.min(1, g.t) : 0);
-      if (corre) { g.s += dt * Math.min(3.6, 0.8 + (g.t - 0.9) * 2.6) * Math.max(0, 1 - g.s / 7.6); g.f += dt * 15; } else if (g.fase === "via") g.f += dt * 5;
+      if (corre) { g.s += dt * Math.min(3.6, 0.8 + (g.t - 0.9) * 2.6) * [0.45, 0.7, 1, 1.4, 1.9][(S.O.corsa_fuga || 3) - 1] * Math.max(0, 1 - g.s / 7.6); g.f += dt * 15; } else if (g.fase === "via") g.f += dt * 5;
       if (g.fase === "torna") { y += Math.PI; g.f += dt * 17; g.s = Math.max(0, g.s - dt * 7); }
       if (g.fase === "tirato") { // resta dov'è e scalcia: ogni volta che la mano si avvicina al corpo, il filo si accorcia
         g.f += dt * 9; const p = penna && (penna.input.hand ? (penna.telaio?.ok ? DY.copy(penna.telaio.C) : null) : penna.raggio.getWorldPosition(DY));
@@ -848,10 +870,10 @@ export async function avvia(app, codice) {
     const c = e.target.closest("button")?.dataset.c;
     if (c === "codice") { filo.chiudi(); render.setAnimationLoop(null); app.onclick = null; return chiediCodice("visore"); }
     if (c === "vr") try {
-      try { audio ??= new AudioContext(); audio.resume(); } catch {}
+      try { audio ??= new AudioContext(); audio.resume(); musica ??= new Musica(() => audio); } catch {}
       const s = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
-      s.addEventListener("end", () => { fineTratto(); gesto = null; pagina(); }); await render.xr.setSession(s); posa = true;
-      s.addEventListener("visibilitychange", () => { if (s.visibilityState === "visible") posa = true; }); render.xr.getReferenceSpace()?.addEventListener("reset", () => { posa = true; });
+      s.addEventListener("end", () => { fineTratto(); gesto = null; pagina(); inVR = false; seguiMusica(); }); await render.xr.setSession(s); posa = true; inVR = true; seguiMusica();
+      s.addEventListener("visibilitychange", () => { musica?.pausa(s.visibilityState === "hidden"); if (s.visibilityState === "visible") posa = true; }); render.xr.getReferenceSpace()?.addEventListener("reset", () => { posa = true; });
     } catch (err) { app.querySelector("p").textContent = "Non riesco ad aprire la VR: " + err.message; }
   };
   pagina();

@@ -113,7 +113,7 @@ export class Effetti {
     this.fuoco = new THREE.Group(); this.fuoco.visible = false; gruppo.add(this.fuoco); this.lingue = []; this.forza = 0; this.dritto = new THREE.Quaternion();
     const goccia = new THREE.LatheGeometry(Array.from({ length: 15 }, (_, i) => { const k = i / 14; return new THREE.Vector2(0.95 * Math.sin(Math.PI * k ** 0.62) * (1 - k * 0.45), 1.9 * k); }), 14);
     const colori = ["#ff5a1f", "#ff8c1f", "#ffd23f"].map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, fog: false, depthWrite: false }));
-    for (let f = 0; f < 3; f++) for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(goccia, colori[i % 3]); m.userData = { f, a: i / 6 * 6.28 + f, r: i % 3 === 2 ? 0.15 : 0.6, g: i % 3 === 2 ? 0.6 : 1, o: Math.random() * 9 }; m.renderOrder = 2 + i % 3; m.visible = false; this.fuoco.add(m); this.lingue.push(m); }
+    for (let f = 0; f < 5; f++) for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(goccia, colori[i % 3]); m.userData = { f, a: i / 6 * 6.28 + f, r: i % 3 === 2 ? 0.15 : 0.6, g: i % 3 === 2 ? 0.6 : 1, o: Math.random() * 9 }; m.renderOrder = 2 + i % 3; m.visible = false; this.fuoco.add(m); this.lingue.push(m); }
     this.centri = [];
     // piccioni e piume
     this.piccioni = Array.from({ length: STORMO }, () => { const p = creaPiccione(); p.battito = 1; p.sfasa = Math.random() * 6; scena.add(p); return p; });
@@ -162,7 +162,8 @@ export class Effetti {
       }` })); this.ansia.renderOrder = 55; this.ansia.frustumCulled = false; this.ansia.visible = false; scena.add(this.ansia);
     this.telo.renderOrder = 60; this.telo.frustumCulled = false; this.telo.visible = false; scena.add(this.telo);
   }
-  accendi(punti) { this.centri = punti; this.forza = 0; this.fuoco.visible = true; for (const l of this.lingue) l.visible = l.userData.f < punti.length; }
+  accendi(punti) { this.centri = [...punti]; this.forza = 0; this.fuoco.visible = true; for (const l of this.lingue) l.visible = l.userData.f < punti.length; }
+  smorza(i) { if (!this.centri[i]) return; this.centri[i] = null; for (const l of this.lingue) if (l.userData.f === i) l.visible = false; } // un fuoco solo; gli altri continuano
   spegni() { this.fuoco.visible = false; this.centri = []; }
   scoppia(p) { // il piccione diventa una nuvola di piume
     this.piume.visible = true; const da = this.giroPiume * PIUME; this.giroPiume = (this.giroPiume + 1) % STORMO;

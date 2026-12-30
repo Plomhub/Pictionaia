@@ -7,6 +7,7 @@ import { COLORI, NOMI, conA, conArticolo } from "./squadre.js";
 import { VERSIONE, DISPETTI, ICONE, TINTE, acceso, batticuore, ripulisci } from "./opzioni.js";
 import { Attrezzo } from "./pennello.js";
 import { Effetti, spari, saetta, thwip, passetti, spruzzo, ladro, tuba, frulla, impazzisci, schizzo, sporca } from "./effetti.js";
+import { Musica, SCELTE } from "./musica.js";
 import { Finale, calcolaPremi, esempio } from "./finale.js";
 
 const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -51,6 +52,14 @@ export function avvia(app) {
   const suoni = { ok: () => [523, 659, 784, 1047].forEach((f, i) => nota(f, i * 0.09, 0.3)), passa: () => [330, 262].forEach((f, i) => nota(f, i * 0.13, 0.25)),
     tic: () => nota(880, 0, 0.07, 0.1), fine: () => [392, 330, 262, 196].forEach((f, i) => nota(f, i * 0.16, 0.45)), via: () => [440, 660].forEach((f, i) => nota(f, i * 0.12, 0.2)) };
 
+  // --- musica: la TV decide che cosa suona, il visore la segue
+  const musica = new Musica(() => audio, () => stato()); musica.carica("festa");
+  function brano() {
+    if (modo === "capodanno") return null; if (modo === "prova") return anteprima?.svelato ? "festa" : null;
+    if (S.fase === "finale") return S.svelato ? "festa" : null; if (S.fase === "attesa") return SCELTE[S.O.musicaInizio];
+    return S.fase === "gioco" && S.punti == null && !S.pausa && centro.quanti("visore") ? SCELTE[S.O.musicaScelta] : null;
+  }
+
   // --- partita ---
   const salvata = leggi("partita3");
   let S = salvata && Date.now() - salvata.quando < 3 * 3600e3 ? { ...salvata.S, O: ripulisci(salvata.S.O), pausa: salvata.S.iniziato } : nuova(), giocatori = leggi("giocatoriTV") || {};
@@ -58,7 +67,7 @@ export function avvia(app) {
   // --- gran finale: i disegni e i lanci della partita si conservano qui, per la galleria e i premi
   const vuoto = () => ({ g: [], lanci: { chi: {}, su: {} } }); let archivio = leggi("galleria") || vuoto(), finale = null, modo = null, chiaveF = "", anteprima = null;
   const conserva = () => salva("galleria", archivio), chiudiFinale = () => { finale?.ferma(); modo = anteprima = null; };
-  const creaFinale = () => { finale ??= new Finale({ app, tela: app.querySelector("#tela"), nota, rumore, coo: () => [0, 0.75, 1.6].forEach((q) => tuba(audio, uscita, 0.8, 0, q)), splat: () => schizzo(audio, uscita), audio: () => audio?.state === "running" ? { ctx: audio, out: uscita } : null }); effetti.pulisci(); };
+  const creaFinale = () => { finale ??= new Finale({ musica: () => musica.pronta("festa"), app, tela: app.querySelector("#tela"), nota, rumore, coo: () => [0, 0.75, 1.6].forEach((q) => tuba(audio, uscita, 0.8, 0, q)), splat: () => schizzo(audio, uscita), audio: () => audio?.state === "running" ? { ctx: audio, out: uscita } : null }); effetti.pulisci(); };
   function apriFinale(m, dati, op) { creaFinale(); modo = m; finale.avvia(dati, op); }
   // --- capodanno: conto alla rovescia da solo l'ultimo minuto dell'anno, oppure a comando
   let capo = null, capoFine = 0, saltato = 0, capoSec = -1;
@@ -97,7 +106,8 @@ export function avvia(app) {
   }
   function stato() {
     if (uscita) uscita.gain.value = S.O.volume / 5; S.no = Object.fromEntries(DISPETTI.map((d) => [d.id, impedimento(d.id)])); S.noProva = Object.fromEntries(DISPETTI.map((d) => [d.id, impedimento(d.id, true)]));
-    regia(); centro.invia({ t: "stato", ver: VERSIONE, S, anteprima, capodanno: capo, visore: centro.quanti("visore") > 0, gioc: presenti() }); salva("partita3", { S, quando: Date.now() }); disegnaSopra();
+    regia(); musica.volume(S.O.musicaVolume / 10); const br = S.O.musicaVolume ? brano() : null; musica.suona(br);
+    centro.invia({ t: "stato", ver: VERSIONE, S, musica: br && S.O.musicaVisore ? { n: br, t: musica.dove() } : null, anteprima, capodanno: capo, visore: centro.quanti("visore") > 0, gioc: presenti() }); salva("partita3", { S, quando: Date.now() }); disegnaSopra();
   }
   function lanciaDispetto(id, chi, prova) { // prova: dall'ingranaggio, gratis e senza limiti
     const g = giocatori[chi], d = DISPETTI.find((x) => x.id === id); if (!g || !d || g.squadra >= S.O.n || impedimento(id, prova)) return; const s = S.squadre[g.squadra];
@@ -176,6 +186,8 @@ export function avvia(app) {
     if (m.t === "cacca") { if (!effetti.sporco.k && m.k) colpi.plop(); if (!m.k) { colata?.ferma(); colata = null; } effetti.sporco.k = m.k; effetti.sporco.a = m.a; return; }
     if (m.t === "fuoco") { const p = []; for (let i = 0; i < m.p.length; i += 3) p.push(new THREE.Vector3(m.p[i] / 1e4, m.p[i + 1] / 1e4, m.p[i + 2] / 1e4)); effetti.accendi(p); return; }
     if (m.t === "forza") { effetti.forza = m.k; return; }
+    if (m.t === "getto") { effetti.smorza(m.i); disegno.spruzza(v3.fromArray(m.da).clone(), new THREE.Vector3().fromArray(m.a)); spruzzo(audio, uscita, splash); return; }
+    if (m.t === "fatto") { if (S.fase === "esito" && S.turno === m.turno && S.turno + 1 < S.O.turni * S.O.n) comando({ c: "avanti" }); return; }
     if (m.t === "spegni") { effetti.spegni(); if (m.da) { disegno.spruzza(v3.fromArray(m.da).clone()); spruzzo(audio, uscita, splash); } return; }
     if (["s", "p", "u", "clr", "rot", "acqua"].includes(m.t)) {
       if (m.t === "acqua") { disegno.sciogli(v3.fromArray(m.da).clone()); spruzzo(audio, uscita, splash); return; }
@@ -228,7 +240,7 @@ export function avvia(app) {
         <ol><li class="${t ? "fatto" : ""}"><b>${gioc.length ? `${gioc.length} ${gioc.length === 1 ? "giocatore dentro" : "giocatori dentro"}` : "Inquadrate il QR, tutti"}</b><span>Ognuno mette il suo nome e sceglie la squadra.</span></li>
         <li class="${v ? "fatto" : ""}"><b>${v ? "Visore collegato" : "Nel browser del visore apri"}</b><span>${v ? "Premi «Entra in VR» e indossalo." : `<i>${testo((location.host + location.pathname).replace(/index\.html$/, "").replace(/\/$/, ""))}</i> e inserisci il codice.`}</span></li>
         <li><b>L'organizzatore preme «Inizia» dall'ingranaggio</b><span>${S.O.turni} ${S.O.turni === 1 ? "turno" : "turni"} per squadra, ${S.O.parole ? `${S.O.parole} ${S.O.parole === 1 ? "parola" : "parole"} da ${S.O.durata} secondi` : `${S.O.durata} secondi a turno`}.</span></li></ol>
-        <div class="rose">${inGioco().map((s, i) => `<div style="--c:${COLORI[i]}"><b>${testo(s.nome)}</b><br>${gioc.filter((g) => g.squadra === i).map((g) => testo(g.nome)).join(", ") || "…"}</div>`).join("")}</div></div>
+        <div class="rose">${inGioco().map((s, i) => `<div style="--c:${COLORI[i]}"><b>${testo(s.nome)}</b><br>${gioc.filter((g) => g.squadra === i).map((g) => testo(g.nome)).join(", ") || "…"}</div>`).join("")}</div>${S.O.musicaVolume ? `<p class="crediti">Musica: Clement Panchout, www.clementpanchout.com (CC BY 4.0)</p>` : ""}</div>
         <div class="aggancio">${centro.pronto ? `<div class="qr">${qr.createSvgTag({ cellSize: 8, margin: 16, scalable: true })}</div><p>Codice</p><strong>${centro.codice}</strong>` : `<p>Mi collego a internet…</p>`}</div></section>`;
     } else {
       const sec = Math.ceil((S.iniziato || S.fase === "gioco" ? S.resta : 0) / 1000);

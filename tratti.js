@@ -165,7 +165,7 @@ export class Disegno {
     this.gocce = Array.from({ length: GOCCE }, (_, i) => { const massa = i < 22, p = da.clone(), T = massa ? 0.24 + i * 0.005 : 0.22 + Math.random() * 0.2, l = massa ? 0.45 : 1.15, r = massa ? 0.03 + Math.random() * 0.035 : 0.007 + Math.random() ** 2 * 0.022, a = c.clone().add(new THREE.Vector3((Math.random() - 0.5) * g.x * l, (Math.random() - (massa ? 0.5 : 0.3)) * g.y * l, (Math.random() - 0.5) * g.x * l)); return { p, r, v: a.sub(da).divideScalar(T).add(new THREE.Vector3(0, 2 * T, 0)), urto: massa ? T : 9 }; });
     this.acqua.visible = true;
   }
-  spruzza(da) { const box = this.ingombro(new THREE.Box3()); if (box.isEmpty()) return; this.lancia(da, box.getCenter(new THREE.Vector3()), box.getSize(new THREE.Vector3())); }
+  spruzza(da, a) { if (a) return this.lancia(da, a, new THREE.Vector3(0.13, 0.13, 0.13)); const box = this.ingombro(new THREE.Box3()); if (box.isEmpty()) return; this.lancia(da, box.getCenter(new THREE.Vector3()), box.getSize(new THREE.Vector3())); }
   finisciColata() { for (const t of this.colate) { this.gruppo.remove(t.mesh); t.geo.dispose(); } this.colate = []; this.acqua.visible = false; }
   // ogni tratto schizza via dal centro, rotola e cade
   esplodi() {
