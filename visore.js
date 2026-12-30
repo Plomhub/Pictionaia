@@ -105,7 +105,7 @@ export async function avvia(app, codice) {
   // la musica segue quella della TV, ma solo mentre si è in VR
   let brano = null, inVR = false; function seguiMusica(b = brano) { brano = b; if (!musica) return; if (S) musica.volume(S.O.musicaVolume / 10); musica.suona(inVR && b ? b.n : null, b?.t); }
   function scegli(i) {
-    if (!offerta || S?.punti != null || !filo.aperto) return; parola = { p: offerta[i], punti: S.O["p" + i] }; offerta = null; tasti.parola(); if (!S.parole?.length && S.O.pollici && aiuti() && aMani()) annuncia(POLLICI, 6000); // il promemoria, alla prima parola di ogni turno
+    if (!offerta || S?.punti != null || S?.pausa || !filo.aperto) return; parola = { p: offerta[i], punti: S.O["p" + i] }; offerta = null; tasti.parola(); if (!S.parole?.length && S.O.pollici && aiuti() && aMani()) annuncia(POLLICI, 6000); // il promemoria, alla prima parola di ogni turno
     posa = true; colore = 1; ruota = false; // boccetta piena a ogni parola
     salva("usate", [...new Set([...(leggi("usate") || []), parola.p])]);
     filo.invia({ t: "scelta", i });
@@ -538,10 +538,11 @@ export async function avvia(app, codice) {
   function disegnaGrande() {
     const p = grande, a = S ? S.turno % S.O.n : 0, nome = S?.squadre[a].nome, k = COLORI[a];
     const base = (t, s) => { p.riquadro(0, 0, 1200, 680, 60, S && S.fase !== "attesa" && S.fase !== "finale" ? k : "#54447f"); p.riquadro(12, 12, 1176, 656, 50, "#3a2d5c"); p.scritta(t, 600, 120, 84, "#fff1dc", 600, 1100); if (s) p.scritta(s, 600, 215, 46, "#cfc3ea", 500, 1100); };
-    const modo = rete !== "collegato" ? "rete" : !S || S.fase === "attesa" ? "attesa" : S.fase === "gioco" ? (offerta ? "scelta" : "") : S.fase;
+    let modo = rete !== "collegato" ? "rete" : !S || S.fase === "attesa" ? "attesa" : S.fase === "gioco" ? (offerta ? "scelta" : "") : S.fase; if (S?.pausa && ["scelta", "pronto", "esito"].includes(modo)) modo = "pausa";
     grande.mesh.visible = !!modo && !(modo === "rete" && parola); if (!grande.mesh.visible) return;
     p.disegna([modo, nome, S?.squadre[a].plurale, offerta, S?.iniziato && tempo(), aMani(), S?.parole.length, modo === "esito" && fattoPronto()].join(), () => {
       if (modo === "rete") base("Mi ricollego alla TV…", "Resta con il visore acceso, ci penso io.");
+      if (modo === "pausa") base("In pausa", "Si riprende dalla TV o dal telefono dell'organizzatore.");
       if (modo === "attesa") base("Tutto pronto", "Dal telefono, ingranaggio e poi «Inizia».");
       if (modo === "esito") base(S.O.parole > 1 ? "Turno finito!" : { ok: "Indovinata!", passa: "Turno finito" }[S.motivo] || "Tempo scaduto!", ultimoTurno() ? "Era l'ultimo turno: togli il visore, il risultato arriva in TV." : "Premi FATTO e passa il visore all'altra squadra.");
       if (modo === "esito" && !ultimoTurno()) {
