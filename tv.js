@@ -191,7 +191,7 @@ export function avvia(app) {
     if (m.t === "forza") { effetti.forza = m.k; return; }
     if (m.t === "getto") { effetti.smorza(m.i); disegno.spruzza(v3.fromArray(m.da).clone(), new THREE.Vector3().fromArray(m.a)); spruzzo(audio, uscita, splash); return; }
     if (m.t === "fatto") { if (S.fase === "esito" && !S.pausa && S.turno === m.turno && S.turno + 1 < S.O.turni * S.O.n) comando({ c: "avanti" }); return; }
-    if (m.t === "spegni") { effetti.spegni(); if (m.da) { disegno.spruzza(v3.fromArray(m.da).clone()); spruzzo(audio, uscita, splash); } return; }
+    if (m.t === "spegni") { effetti.spegni(); if (m.da) { disegno.spruzza(v3.fromArray(m.da).clone(), m.a && new THREE.Vector3().fromArray(m.a)); spruzzo(audio, uscita, splash); } return; }
     if (["s", "p", "u", "clr", "rot", "acqua"].includes(m.t)) {
       if (m.t === "acqua") { disegno.sciogli(v3.fromArray(m.da).clone()); spruzzo(audio, uscita, splash); return; }
       if (m.t === "rot") { rotazione.p.fromArray(m.p); rotazione.q.fromArray(m.q); return; }
