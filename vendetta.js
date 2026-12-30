@@ -26,20 +26,22 @@ function avvia(v, persa) {
   // la moneta è quella vera della pagina, se si vede
   const r = document.querySelector(".tel .monete svg")?.getBoundingClientRect(), M = r && r.top > 0 && r.bottom < A * 0.5 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : { x: L - 46, y: 60 }; let portata = null;
 
-  // --- i piccioni, visti da sopra ---
+  // --- i piccioni, visti di fronte ---
   const meta = () => ({ x: caso(0.14, 0.86) * L, y: caso(0.16, 0.88) * A }), vola = Math.hypot(L, A) * 0.42;
   const uccelli = mani ? [] : Array.from({ length: v.n }, (_, i) => { const lato = i % 4, p = lato === 0 ? { x: -60, y: caso(0.2, 0.8) * A } : lato === 1 ? { x: L + 60, y: caso(0.2, 0.8) * A } : lato === 2 ? { x: caso(0.2, 0.8) * L, y: -60 } : { x: caso(0.2, 0.8) * L, y: A + 60 }; const m = meta(); return { ...p, m, a: Math.atan2(m.y - p.y, m.x - p.x), v: vola * caso(0.8, 1.2), tra: i * Math.min(0.35, T * 0.4 / v.n), o: caso(0, TAU), preso: 0, k: caso(0.95, 1.15) * U }; });
-  function piccione(p) {
-    c.save(); c.translate(p.x + 9 * U, p.y + 16 * U); c.rotate(p.a + Math.PI / 2); c.scale(p.k, p.k); c.fillStyle = "#1f173355"; c.beginPath(); c.ellipse(0, 0, 20, 24, 0, 0, TAU); c.fill(); c.restore();
-    const b = Math.sin(t * 17 + p.o), al = 0.62 + 0.38 * b; c.save(); c.translate(p.x, p.y); c.rotate(p.a + Math.PI / 2); c.scale(p.k * 1.15, p.k * 1.15); c.lineJoin = "round";
-    const tondo = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.stroke(); }, sciarpa = v.colore || "#35d0ba"; c.strokeStyle = "#1f1733"; c.lineWidth = 2.6;
-    for (const a of [-0.38, 0.38, 0]) { c.save(); c.translate(0, 13); c.rotate(a); c.fillStyle = "#54447f"; c.beginPath(); c.roundRect(-6, 0, 12, 20, 6); c.fill(); c.stroke(); c.restore(); } // coda corta, a ventaglio
-    for (const s of [-1, 1]) { c.save(); c.scale(s * al, 1); // ali corte e larghe, con tre penne tonde
-      for (const [x, y, a] of [[33, 9, 0.75], [38, 1, 0.35], [38, -8, 0]]) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = "#54447f"; c.beginPath(); c.roundRect(-14, -5.5, 21, 11, 5.5); c.fill(); c.stroke(); c.restore(); }
-      c.fillStyle = "#b9b0e6"; c.beginPath(); c.ellipse(22, -2, 17, 13.5, 0.12, 0, TAU); c.fill(); c.stroke(); c.restore(); }
-    c.fillStyle = "#8a7fc4"; c.beginPath(); c.ellipse(0, 3, 19, 20, 0, 0, TAU); c.fill(); c.stroke(); c.fillStyle = "#b9b0e6"; c.beginPath(); c.ellipse(0, 9, 10, 9, 0, 0, TAU); c.fill();
-    c.fillStyle = sciarpa; for (const s of [-1, 1]) { c.save(); c.translate(s * 4, -9); c.rotate(s * -0.24 + 0.1 * Math.sin(t * 9 + p.o)); c.beginPath(); c.roundRect(-4.2, 0, 8.4, 19, 4); c.fill(); c.stroke(); c.restore(); } c.beginPath(); c.ellipse(0, -12, 15, 7.5, 0, 0, TAU); c.fill(); c.stroke();
-    c.fillStyle = "#ff8c42"; c.beginPath(); c.moveTo(-6.5, -33); c.quadraticCurveTo(-2, -47, 0, -47); c.quadraticCurveTo(2, -47, 6.5, -33); c.closePath(); c.fill(); c.stroke(); tondo(0, -23, 14.5, "#a9683c"); for (const s of [-1, 1]) { tondo(s * 6.6, -31, 6.2, "#ffd23f"); c.save(); c.lineWidth = 1.4; tondo(s * 6.6, -31, 3.6, "#4fd8ff"); c.restore(); } c.restore();
+  const BORDO = "#1f1733", pieno = (c, col) => { c.fillStyle = col; c.fill(); c.stroke(); };
+  function piccione(p) { // di fronte, grasso e con gli occhi storti
+    c.save(); c.translate(p.x + 9 * p.k, p.y + 24 * p.k); c.scale(p.k, p.k); c.fillStyle = "#1f173355"; c.beginPath(); c.ellipse(0, 0, 24, 24, 0, 0, TAU); c.fill(); c.restore();
+    const sciarpa = v.colore || "#35d0ba";
+    const f = Math.sin(t * 12 + p.o); c.save(); c.translate(p.x, p.y); c.scale(p.k, p.k); c.rotate(Math.cos(p.a) * 0.22); c.lineJoin = c.lineCap = "round"; c.strokeStyle = BORDO; c.lineWidth = 2.6; c.translate(0, -f * 3);
+    for (const s of [-1, 1]) { c.save(); c.scale(s, 1); c.translate(17, -4); c.rotate(-0.15 - f * 0.55);
+      const forma = () => { c.beginPath(); c.moveTo(0, -9); c.bezierCurveTo(14, -20, 32, -18, 42, -9); c.quadraticCurveTo(46, -1, 37, 1); c.quadraticCurveTo(37, 9, 28, 8); c.quadraticCurveTo(26, 15, 17, 12); c.quadraticCurveTo(8, 17, 0, 9); c.closePath(); }; forma(); pieno(c, "#c6d0e6"); c.save(); c.clip(); c.strokeStyle = "#66718f"; c.lineWidth = 13; c.beginPath(); c.moveTo(47, -12); c.quadraticCurveTo(36, 12, 8, 17); c.stroke(); c.strokeStyle = "#3d4562"; c.lineWidth = 4; c.beginPath(); c.moveTo(26, -20); c.quadraticCurveTo(26, -4, 12, 6); c.stroke(); c.restore(); forma(); c.stroke(); c.restore(); }
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 8, 22); c.lineTo(s * 9, 31); for (const d of [-6, 0, 6]) { c.moveTo(s * 9, 31); c.lineTo(s * 9 + d, 36); } c.strokeStyle = BORDO; c.lineWidth = 7; c.stroke(); c.strokeStyle = "#ff6f7d"; c.lineWidth = 3.4; c.stroke(); } c.strokeStyle = BORDO; c.lineWidth = 2.6;
+    const corpo = () => { c.beginPath(); c.moveTo(0, -43); c.bezierCurveTo(17, -43, 17, -26, 16, -18); c.bezierCurveTo(32, -8, 30, 26, 0, 26); c.bezierCurveTo(-30, 26, -32, -8, -16, -18); c.bezierCurveTo(-17, -26, -17, -43, 0, -43); c.closePath(); };
+    corpo(); pieno(c, "#a9b5d0"); c.save(); c.clip(); c.fillStyle = "#7a86a6"; c.fillRect(-40, -50, 80, 30); c.fillStyle = "#2fbf8f"; c.fillRect(-40, -21, 80, 8); c.fillStyle = "#b06fd0"; c.beginPath(); c.ellipse(0, -8, 27, 11, 0, 0, TAU); c.fill(); c.restore(); corpo(); c.stroke();
+    c.save(); c.translate(6, -11); c.rotate(-0.25 + 0.12 * Math.sin(t * 9 + p.o)); c.beginPath(); c.roundRect(-4.5, 0, 9, 20, 4); pieno(c, sciarpa); c.restore(); c.beginPath(); c.roundRect(-18.5, -17, 37, 9, 4.5); pieno(c, sciarpa);
+    for (const s of [-1, 1]) { c.beginPath(); c.arc(s * 9.5, -34, 7.6, 0, TAU); pieno(c, "#ffb03a"); c.fillStyle = BORDO; c.beginPath(); c.arc(s * 9.5 + s * 2 , -34 + s * 1.4, 3.2, 0, TAU); c.fill(); }
+    c.beginPath(); c.moveTo(-5, -30); c.quadraticCurveTo(0, -34, 5, -30); c.quadraticCurveTo(3, -21, 0, -18); c.quadraticCurveTo(-3, -21, -5, -30); c.closePath(); pieno(c, "#ff8c42"); c.lineWidth = 1.8; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 2.6, -31.5, 3.2, 2.6, 0, 0, TAU); pieno(c, "#fff1dc"); } c.restore();
   }
 
   // --- le mani, viste da sopra, con il braccio che si allunga dal bordo ---

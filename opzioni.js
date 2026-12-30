@@ -1,6 +1,6 @@
 // Dispetti e impostazioni: valori di partenza, limiti e testi. Usato da TV, telefoni e visore.
 // va tenuta uguale al numero ?v= in index.html: serve ad accorgersi se un dispositivo ha ancora la pagina vecchia
-export const VERSIONE = 38;
+export const VERSIONE = 39;
 // i colori della tavolozza: lo 0 è il bianco, che non si può né rubare né spegnere
 export const TINTE = ["#ffffff", "#ffd23f", "#ff8c42", "#f0413e", "#ff7ec8", "#a66bff", "#3f7cff", "#4fd8ff", "#3fce6a", "#9a6238", "#ffc9a0", "#0d0a14", "#9a9fab"];
 export const ORDINE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 11]; // come stanno nella tavolozza: sette sopra e sei sotto
@@ -52,7 +52,7 @@ export const SEZIONI = [
     { k: "musicaScelta", nome: "Nei cambi di turno, fino alla prima parola", base: 2, tipo: "scelta", valori: BRANO },
     num("musicaVolume", "Volume della musica", 5, 0, 10),
     si("musicaVisore", "Musica anche nel visore", 1) ] },
-  { titolo: "Altro", voci: [si("aiuti", "Suggerimenti per chi disegna", 1), si("figura", "In TV si vede la testa di chi disegna", 0), num("pizzico", "Distanza delle dita per disegnare", 8, 5, 20, 1, "mm"), num("zonaCorpo", "Distanza minima dal corpo", 25, 0, 45, 5, "cm"), num("zonaTav", "Distanza minima dalla tavolozza", 7, 0, 20, 1, "cm"), si("cancella", "Bottone «Cancella tutto» nella tavolozza", 1), si("pollici", "Pollici su e giù per «Indovinata» e «Passa»", 1), si("oscilla", "In TV la vista gira intorno al disegno", 1), num("volume", "Volume dei suoni in TV", 5, 0, 10)] }
+  { titolo: "Altro", voci: [si("aiuti", "Suggerimenti per chi disegna", 1), si("figura", "In TV si vede la testa di chi disegna", 0), num("pizzico", "Distanza delle dita per disegnare", 8, 5, 20, 1, "mm"), num("zonaCorpo", "Distanza minima dal corpo", 25, 0, 45, 5, "cm"), num("zonaTav", "Distanza minima dalla tavolozza", 7, 0, 20, 1, "cm"), si("cancella", "Bottone «Cancella tutto» nella tavolozza", 1), si("pollici", "Pollici su e giù per «Indovinata» e «Passa»", 1), si("tieniParola", "Tenere premuto per scegliere la parola", 1), si("oscilla", "In TV la vista gira intorno al disegno", 1), num("volume", "Volume dei suoni in TV", 5, 0, 10)] }
 ];
 const VOCI = [...SEZIONI.flatMap((s) => s.voci), si("mezzanotte", "", 1)]; // l'ultima ha il suo posto a parte, nella sezione Capodanno
 // Il batticuore degli ultimi secondi: forza della cornice rossa (0-1) e numero del battito.
