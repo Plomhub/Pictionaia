@@ -1,6 +1,6 @@
 // Dispetti e impostazioni: valori di partenza, limiti e testi. Usato da TV, telefoni e visore.
 // va tenuta uguale al numero ?v= in index.html: serve ad accorgersi se un dispositivo ha ancora la pagina vecchia
-export const VERSIONE = 37;
+export const VERSIONE = 38;
 // i colori della tavolozza: lo 0 è il bianco, che non si può né rubare né spegnere
 export const TINTE = ["#ffffff", "#ffd23f", "#ff8c42", "#f0413e", "#ff7ec8", "#a66bff", "#3f7cff", "#4fd8ff", "#3fce6a", "#9a6238", "#ffc9a0", "#0d0a14", "#9a9fab"];
 export const ORDINE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 11]; // come stanno nella tavolozza: sette sopra e sei sotto
@@ -49,7 +49,7 @@ export const SEZIONI = [
     si("ditoMani", "Mani che rubano la moneta", 1), num("ditoQuante", "Quante mani", 4, 1, 8), num("ditoSecondiM", "Secondi per fermare le mani", 6, 2, 20, 1, "s") ] },
   { titolo: "Musica", voci: [
     { k: "musicaInizio", nome: "Nella schermata iniziale", base: 1, tipo: "scelta", valori: BRANO },
-    { k: "musicaScelta", nome: "Mentre si sceglie la parola", base: 2, tipo: "scelta", valori: BRANO },
+    { k: "musicaScelta", nome: "Nei cambi di turno, fino alla prima parola", base: 2, tipo: "scelta", valori: BRANO },
     num("musicaVolume", "Volume della musica", 5, 0, 10),
     si("musicaVisore", "Musica anche nel visore", 1) ] },
   { titolo: "Altro", voci: [si("aiuti", "Suggerimenti per chi disegna", 1), si("figura", "In TV si vede la testa di chi disegna", 0), num("pizzico", "Distanza delle dita per disegnare", 8, 5, 20, 1, "mm"), num("zonaCorpo", "Distanza minima dal corpo", 25, 0, 45, 5, "cm"), num("zonaTav", "Distanza minima dalla tavolozza", 7, 0, 20, 1, "cm"), si("cancella", "Bottone «Cancella tutto» nella tavolozza", 1), si("pollici", "Pollici su e giù per «Indovinata» e «Passa»", 1), si("oscilla", "In TV la vista gira intorno al disegno", 1), num("volume", "Volume dei suoni in TV", 5, 0, 10)] }
@@ -77,6 +77,8 @@ export function ripulisci(o = {}) {
 export const DITO = { colore: "#ff5cae", d: "M13.200 14V4.400a3.100 3.100 0 0 1 6.200 0V11.200Q19.800 9.700 21.600 9.700 23.900 9.700 23.900 12V13.700Q27.400 14 27.400 17.600V19Q27.400 23.600 23.600 26V31H9.200V26Q5.400 23.700 5.400 19.600V13.700a2.200 2.200 0 0 1 4.300-.700V11.600Q9.700 9.400 11.700 9.400 13.200 9.400 13.200 11z" };
 const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
 export const ICONE = {
+  pausa: svg('<rect x="6" y="4" width="7.500" height="24" rx="2.500" fill="currentColor"/><rect x="18.500" y="4" width="7.500" height="24" rx="2.500" fill="currentColor"/>'),
+  riprendi: svg('<path d="M9 5.500v21L26.500 16z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>'),
   dito: svg(`<path d="${DITO.d}" fill="${DITO.colore}"/>`),
   moneta: svg('<circle cx="16" cy="16" r="14" fill="#e2a400"/><circle cx="16" cy="15" r="13" fill="#ffd23f"/><circle cx="16" cy="15" r="9.5" fill="none" stroke="#e2a400" stroke-width="2"/><path d="M12 20c1-8 4-4 4-1s3 1 4-8" fill="none" stroke="#b27c00" stroke-width="2.6" stroke-linecap="round"/>'),
   ingranaggio: svg('<path fill="currentColor" d="M13.5 2h5l.8 3.7 2.7 1.1 3.2-2 3.5 3.5-2 3.2 1.1 2.7 3.7.8v5l-3.7.8-1.1 2.7 2 3.2-3.5 3.5-3.2-2-2.7 1.1-.8 3.7h-5l-.8-3.7-2.7-1.1-3.2 2-3.5-3.5 2-3.2-1.1-2.7L.5 20v-5l3.7-.8 1.1-2.7-2-3.2 3.5-3.5 3.2 2 2.7-1.1z" transform="translate(.7 -.8) scale(.95)"/><circle cx="16" cy="16" r="5" fill="var(--fondo)"/>'),

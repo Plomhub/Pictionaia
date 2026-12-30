@@ -19,8 +19,9 @@ const nuova = (v) => { const O = ripulisci(v?.O || leggi("opzioni") || {}); retu
 export function avvia(app) {
   app.className = "tv";
   app.innerHTML = `<canvas id="tela"></canvas><div id="sopra"></div><div id="lampo" aria-live="polite"></div>
-    <div id="ansia"></div><div id="colpo"></div><div id="dito"></div><div id="bagliore"></div><button id="pieno">Schermo intero</button>`;
+    <div id="ansia"></div><div id="colpo"></div><div id="dito"></div><div id="bagliore"></div><button id="pieno">Schermo intero</button><button id="pausa" hidden></button>`;
   const sopra = app.querySelector("#sopra"), lampo = app.querySelector("#lampo"), pieno = app.querySelector("#pieno");
+  const tastoPausa = app.querySelector("#pausa"); tastoPausa.onclick = () => { tastoPausa.blur(); comando({ c: "pausa" }); };
   pieno.onclick = () => document.documentElement.requestFullscreen?.();
   document.addEventListener("fullscreenchange", () => pieno.hidden = !!document.fullscreenElement);
   const sveglio = () => navigator.wakeLock?.request("screen").catch(() => {});
@@ -57,12 +58,13 @@ export function avvia(app) {
   function brano() {
     if (modo === "capodanno") return null; if (modo === "prova") return anteprima?.svelato ? "festa" : null;
     if (S.fase === "finale") return S.svelato ? "festa" : null; if (S.fase === "attesa") return SCELTE[S.O.musicaInizio];
-    return S.fase === "gioco" && S.punti == null && !S.pausa && centro.quanti("visore") ? SCELTE[S.O.musicaScelta] : null;
+    // da «Inizia» alla prima parola, e poi a ogni cambio di turno; tra una parola e l'altra dello stesso turno resta il silenzio
+    return !S.pausa && (S.fase !== "gioco" || (S.punti == null && !S.parole.length)) ? SCELTE[S.O.musicaScelta] : null;
   }
 
   // --- partita ---
   const salvata = leggi("partita3");
-  let S = salvata && Date.now() - salvata.quando < 3 * 3600e3 ? { ...salvata.S, O: ripulisci(salvata.S.O), pausa: salvata.S.iniziato } : nuova(), giocatori = leggi("giocatoriTV") || {};
+  let S = salvata && Date.now() - salvata.quando < 3 * 3600e3 ? { ...salvata.S, O: ripulisci(salvata.S.O), pausa: salvata.S.iniziato || !!salvata.S.pausa } : nuova(), giocatori = leggi("giocatoriTV") || {};
   let ultimo = Date.now(), ticPrima = 99;
   // --- gran finale: i disegni e i lanci della partita si conservano qui, per la galleria e i premi
   const vuoto = () => ({ g: [], lanci: { chi: {}, su: {} } }); let archivio = leggi("galleria") || vuoto(), finale = null, modo = null, chiaveF = "", anteprima = null;
@@ -134,6 +136,7 @@ export function avvia(app) {
     if (O.parole) { S.iniziato = false; S.resta = O.durata * 1000; }
     if (O.parole ? S.parole.length >= O.parole : motivo === "tempo") { S.fase = "esito"; S.iniziato = false; }
   }
+  const inCorso = () => ["pronto", "gioco", "esito"].includes(S.fase); // quando si può mettere in pausa
   function comando({ c, ...m }, chi) {
     if (c === "vista") { vista.manuale = !m.auto; if (!m.auto) { vista.giro += m.dx * 0.008; vista.alto = Math.max(-0.25, Math.min(1.35, vista.alto + m.dy * 0.006)); } return; }
     if (c === "rubata") { const s = S.squadre[vendette.get(m.id)]; if (!s) return; vendette.delete(m.id); s.monete = Math.max(0, s.monete - 1); return stato(); } // basta che non ce la faccia un giocatore, e si perde una moneta sola
@@ -149,9 +152,9 @@ export function avvia(app) {
     else if (c === "dispetto" || c === "prova") lanciaDispetto(m.id, chi, c === "prova");
     else if (c === "ok" && S.punti != null) { chiudiParola(true); suoni.ok(); }
     else if (c === "passa" && S.punti != null) { chiudiParola(false); suoni.passa(); }
-    else if (c === "pausa" && S.fase === "gioco" && S.iniziato) S.pausa = !S.pausa;
+    else if (c === "pausa" && inCorso()) S.pausa = !S.pausa;
     else if (c === "avanti" && S.fase === "esito") {
-      S.turno++; S.parole = [];
+      S.turno++; S.parole = []; S.pausa = false;
       if (S.O.bonus && S.O.dispetti && S.turno % S.O.n === 0) { const p = inGioco().map((s) => s.punti), min = Math.min(...p); if (min < Math.max(...p)) inGioco().forEach((s) => { if (s.punti === min) s.monete++; }); }
       S.fase = S.turno >= S.O.turni * S.O.n ? "finale" : "pronto"; S.svelato = false;
     }
@@ -187,7 +190,7 @@ export function avvia(app) {
     if (m.t === "fuoco") { const p = []; for (let i = 0; i < m.p.length; i += 3) p.push(new THREE.Vector3(m.p[i] / 1e4, m.p[i + 1] / 1e4, m.p[i + 2] / 1e4)); effetti.accendi(p); return; }
     if (m.t === "forza") { effetti.forza = m.k; return; }
     if (m.t === "getto") { effetti.smorza(m.i); disegno.spruzza(v3.fromArray(m.da).clone(), new THREE.Vector3().fromArray(m.a)); spruzzo(audio, uscita, splash); return; }
-    if (m.t === "fatto") { if (S.fase === "esito" && S.turno === m.turno && S.turno + 1 < S.O.turni * S.O.n) comando({ c: "avanti" }); return; }
+    if (m.t === "fatto") { if (S.fase === "esito" && !S.pausa && S.turno === m.turno && S.turno + 1 < S.O.turni * S.O.n) comando({ c: "avanti" }); return; }
     if (m.t === "spegni") { effetti.spegni(); if (m.da) { disegno.spruzza(v3.fromArray(m.da).clone()); spruzzo(audio, uscita, splash); } return; }
     if (["s", "p", "u", "clr", "rot", "acqua"].includes(m.t)) {
       if (m.t === "acqua") { disegno.sciogli(v3.fromArray(m.da).clone()); spruzzo(audio, uscita, splash); return; }
@@ -196,7 +199,7 @@ export function avvia(app) {
       if (m.t === "s" && !disegno.tratti.size) inquadra();
       return disegno.ricevi(m);
     }
-    if (m.t === "pronto" && S.fase === "pronto") Object.assign(S, { fase: "gioco", iniziato: false, pausa: false, resta: S.O.durata * 1000, punti: null, parole: [], usati: {}, attivi: {}, rubati: [], fulmine: false, ultimo: null });
+    if (m.t === "pronto" && S.fase === "pronto" && !S.pausa) Object.assign(S, { fase: "gioco", iniziato: false, pausa: false, resta: S.O.durata * 1000, punti: null, parole: [], usati: {}, attivi: {}, rubati: [], fulmine: false, ultimo: null });
     else if (m.t === "scelta" && S.fase === "gioco" && S.punti == null) { S.punti = S.O["p" + (m.i | 0)] ?? 1; S.trascorso = 0; if (!S.iniziato) { S.iniziato = true; S.resta = S.O.durata * 1000; ultimo = Date.now(); ticPrima = 99; suoni.via(); } }
     else if (m.t === "persa" && S.fase === "gioco") { Object.assign(S, { punti: null, attivi: {}, rubati: [], fulmine: false }); effetti.pulisci(); if (S.O.parole) S.iniziato = false; }
     else if (m.t === "finito") delete S.attivi[m.id];
@@ -251,7 +254,7 @@ export function avvia(app) {
       if (S.fase === "gioco") {
         const avviso = !v ? "Visore scollegato, lo sto aspettando" : S.pausa ? "In pausa" : S.punti == null ? `${nome}: ${S.squadre[a].plurale ? "stanno" : "sta"} scegliendo la parola${S.O.parole > 1 ? ` ${S.parole.length + 1} di ${S.O.parole}` : ""}` : `Parola da ${S.punti} ${S.punti === 1 ? "punto" : "punti"}`;
         h += `<footer>${avviso}</footer>`;
-      }
+      } else if (S.pausa && inCorso()) h += `<footer>In pausa</footer>`;
       if (S.fase === "esito") {
         const tot = S.parole.reduce((s, p) => s + (p.ok ? p.punti : 0), 0);
         h += `<section class="annuncio" style="--c:${COLORI[a]}"><small>${S.O.parole > 1 ? "Turno finito" : { ok: "Indovinata!", passa: "Non indovinata" }[S.motivo] || "Tempo scaduto"}</small><h2>${nome}: +${tot}</h2><ul>${S.parole.map((p) => `<li class="${p.ok ? "si" : "no"}">${testo(p.parola ?? "…")}<i>${p.ok ? "+" + p.punti : "0"}</i></li>`).join("")}</ul></section>`;
@@ -268,6 +271,7 @@ export function avvia(app) {
     if (vecchi) h += `<div class="vecchia">Pagina vecchia ${vecchi}: ricaricatela</div>`;
     const mz = S.O.mezzanotte ? mancaMezzanotte() : Infinity; if (mz <= 900000) h += `<div class="orologio">Mezzanotte tra <b>${Math.floor(mz / 60000)}:${String(Math.floor(mz / 1000) % 60).padStart(2, "0")}</b></div>`;
     if (h !== ultimoHtml) sopra.innerHTML = ultimoHtml = h;
+    tastoPausa.hidden = !inCorso(); if (tastoPausa.dataset.su !== String(!!S.pausa)) { tastoPausa.dataset.su = String(!!S.pausa); tastoPausa.innerHTML = S.pausa ? ICONE.riprendi : ICONE.pausa; tastoPausa.setAttribute("aria-label", S.pausa ? "Riprendi" : "Pausa"); }
     app.dataset.fase = S.fase; const vivo = ["pronto", "gioco", "esito"].includes(S.fase);
     app.style.setProperty("--c", vivo ? COLORI[a] : "#ffd23f"); tingi?.(vivo ? COLORI[a] : null); if (vivo) mat?.color.set("#d9cff2").lerp(new THREE.Color(COLORI[a]), 0.6);
   }
