@@ -14,14 +14,14 @@ const testo = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", 
 const TUTTI = TINTE.length; // colori della tavolozza; lo 0 è il bianco
 const nuova = (v) => { const O = ripulisci(v?.O || leggi("opzioni") || {}); return { fase: "attesa", O, motivo: "",
   squadre: NOMI.map((nome, i) => ({ nome: v?.squadre[i]?.nome || leggi("nomi")?.[i] || nome, plurale: !!(v?.squadre[i]?.plurale ?? leggi("plurali")?.[i]), punti: 0, monete: O.monete })),
-  turno: 0, resta: 0, pausa: false, iniziato: false, punti: null, parole: [], usati: {}, attivi: {}, rubati: [], fulmine: false, trascorso: 0, ultimo: null, svelato: false }; };
+  turno: 0, resta: 0, pausa: false, iniziato: false, punti: null, parole: [], usati: {}, attivi: {}, rubati: [], fulmine: false, trascorso: 0, ultimo: null, svelato: false, muta: !!v?.muta }; };
 
 export function avvia(app) {
   app.className = "tv";
   app.innerHTML = `<canvas id="tela"></canvas><div id="sopra"></div><div id="lampo" aria-live="polite"></div>
     <div id="ansia"></div><div id="colpo"></div><div id="dito"></div><div id="bagliore"></div><button id="pieno">Schermo intero</button><button id="pausa" hidden></button>`;
   const sopra = app.querySelector("#sopra"), lampo = app.querySelector("#lampo"), pieno = app.querySelector("#pieno");
-  const tastoPausa = app.querySelector("#pausa"); tastoPausa.onclick = () => { tastoPausa.blur(); comando({ c: "pausa" }); };
+  const tastoPausa = app.querySelector("#pausa"); tastoPausa.onclick = () => { tastoPausa.blur(); comando({ c: "musica" }); }; // ferma solo la musica: la partita si mette in pausa con lo spazio o dal telefono
   pieno.onclick = () => document.documentElement.requestFullscreen?.();
   document.addEventListener("fullscreenchange", () => pieno.hidden = !!document.fullscreenElement);
   const sveglio = () => navigator.wakeLock?.request("screen").catch(() => {});
@@ -59,17 +59,17 @@ export function avvia(app) {
     if (modo === "capodanno") return null; if (modo === "prova") return anteprima?.svelato ? "festa" : null;
     if (S.fase === "finale") return S.svelato ? "festa" : null; if (S.fase === "attesa") return SCELTE[S.O.musicaInizio];
     // da «Inizia» alla prima parola, e poi a ogni cambio di turno; tra una parola e l'altra dello stesso turno resta il silenzio
-    return !S.pausa && (S.fase !== "gioco" || (S.punti == null && !S.parole.length)) ? SCELTE[S.O.musicaScelta] : null;
+    return S.fase !== "gioco" || (S.punti == null && !S.parole.length) ? SCELTE[S.O.musicaScelta] : null;
   }
 
   // --- partita ---
   const salvata = leggi("partita3");
-  let S = salvata && Date.now() - salvata.quando < 3 * 3600e3 ? { ...salvata.S, O: ripulisci(salvata.S.O), pausa: salvata.S.iniziato || !!salvata.S.pausa } : nuova(), giocatori = leggi("giocatoriTV") || {};
+  let S = salvata && Date.now() - salvata.quando < 3 * 3600e3 ? { ...salvata.S, O: ripulisci(salvata.S.O), pausa: salvata.S.fase === "gioco" && !!(salvata.S.iniziato || salvata.S.pausa) } : nuova(), giocatori = leggi("giocatoriTV") || {};
   let ultimo = Date.now(), ticPrima = 99;
   // --- gran finale: i disegni e i lanci della partita si conservano qui, per la galleria e i premi
   const vuoto = () => ({ g: [], lanci: { chi: {}, su: {} } }); let archivio = leggi("galleria") || vuoto(), finale = null, modo = null, chiaveF = "", anteprima = null;
   const conserva = () => salva("galleria", archivio), chiudiFinale = () => { finale?.ferma(); modo = anteprima = null; };
-  const creaFinale = () => { finale ??= new Finale({ musica: () => musica.pronta("festa"), app, tela: app.querySelector("#tela"), nota, rumore, coo: () => [0, 0.75, 1.6].forEach((q) => tuba(audio, uscita, 0.8, 0, q)), splat: () => schizzo(audio, uscita), audio: () => audio?.state === "running" ? { ctx: audio, out: uscita } : null }); effetti.pulisci(); };
+  const creaFinale = () => { finale ??= new Finale({ musica: () => !S.muta && musica.pronta("festa"), app, tela: app.querySelector("#tela"), nota, rumore, coo: () => [0, 0.75, 1.6].forEach((q) => tuba(audio, uscita, 0.8, 0, q)), splat: () => schizzo(audio, uscita), audio: () => audio?.state === "running" ? { ctx: audio, out: uscita } : null }); effetti.pulisci(); };
   function apriFinale(m, dati, op) { creaFinale(); modo = m; finale.avvia(dati, op); }
   // --- capodanno: conto alla rovescia da solo l'ultimo minuto dell'anno, oppure a comando
   let capo = null, capoFine = 0, saltato = 0, capoSec = -1;
@@ -108,8 +108,8 @@ export function avvia(app) {
   }
   function stato() {
     if (uscita) uscita.gain.value = S.O.volume / 5; S.no = Object.fromEntries(DISPETTI.map((d) => [d.id, impedimento(d.id)])); S.noProva = Object.fromEntries(DISPETTI.map((d) => [d.id, impedimento(d.id, true)]));
-    regia(); musica.volume(S.O.musicaVolume / 10); const br = S.O.musicaVolume ? brano() : null; musica.suona(br);
-    centro.invia({ t: "stato", ver: VERSIONE, S, musica: br && S.O.musicaVisore ? { n: br, t: musica.dove() } : null, anteprima, capodanno: capo, visore: centro.quanti("visore") > 0, gioc: presenti() }); salva("partita3", { S, quando: Date.now() }); disegnaSopra();
+    regia(); musica.volume(S.O.musicaVolume / 10); const br = S.O.musicaVolume ? brano() : null; musica.suona(br); musica.pausa(!!S.muta);
+    centro.invia({ t: "stato", ver: VERSIONE, S, musica: br && !S.muta && S.O.musicaVisore ? { n: br, t: musica.dove() } : null, anteprima, capodanno: capo, visore: centro.quanti("visore") > 0, gioc: presenti() }); salva("partita3", { S, quando: Date.now() }); disegnaSopra();
   }
   function lanciaDispetto(id, chi, prova) { // prova: dall'ingranaggio, gratis e senza limiti
     const g = giocatori[chi], d = DISPETTI.find((x) => x.id === id); if (!g || !d || g.squadra >= S.O.n || impedimento(id, prova)) return; const s = S.squadre[g.squadra];
@@ -134,9 +134,8 @@ export function avvia(app) {
     if (ok) { s.punti += S.punti; s.monete += O.guadagno; }
     Object.assign(S, { punti: null, attivi: {}, rubati: [], fulmine: false, usati: {}, trascorso: 0, ultimo: null, motivo }); effetti.pulisci(); colata?.ferma(); colata = null; fermaCam = false; centro.invia({ t: "chiusa", n, motivo }, "visore");
     if (O.parole) { S.iniziato = false; S.resta = O.durata * 1000; }
-    if (O.parole ? S.parole.length >= O.parole : motivo === "tempo") { S.fase = "esito"; S.iniziato = false; }
+    if (O.parole ? S.parole.length >= O.parole : motivo === "tempo") { S.fase = "esito"; S.iniziato = S.pausa = false; }
   }
-  const inCorso = () => ["pronto", "gioco", "esito"].includes(S.fase); // quando si può mettere in pausa
   function comando({ c, ...m }, chi) {
     if (c === "vista") { vista.manuale = !m.auto; if (!m.auto) { vista.giro += m.dx * 0.008; vista.alto = Math.max(-0.25, Math.min(1.35, vista.alto + m.dy * 0.006)); } return; }
     if (c === "rubata") { const s = S.squadre[vendette.get(m.id)]; if (!s) return; vendette.delete(m.id); s.monete = Math.max(0, s.monete - 1); return stato(); } // basta che non ce la faccia un giocatore, e si perde una moneta sola
@@ -152,7 +151,8 @@ export function avvia(app) {
     else if (c === "dispetto" || c === "prova") lanciaDispetto(m.id, chi, c === "prova");
     else if (c === "ok" && S.punti != null) { chiudiParola(true); suoni.ok(); }
     else if (c === "passa" && S.punti != null) { chiudiParola(false); suoni.passa(); }
-    else if (c === "pausa" && inCorso()) S.pausa = !S.pausa;
+    else if (c === "pausa" && S.fase === "gioco") S.pausa = !S.pausa;
+    else if (c === "musica") S.muta = !S.muta;
     else if (c === "avanti" && S.fase === "esito") {
       S.turno++; S.parole = []; S.pausa = false;
       if (S.O.bonus && S.O.dispetti && S.turno % S.O.n === 0) { const p = inGioco().map((s) => s.punti), min = Math.min(...p); if (min < Math.max(...p)) inGioco().forEach((s) => { if (s.punti === min) s.monete++; }); }
@@ -254,7 +254,7 @@ export function avvia(app) {
       if (S.fase === "gioco") {
         const avviso = !v ? "Visore scollegato, lo sto aspettando" : S.pausa ? "In pausa" : S.punti == null ? `${nome}: ${S.squadre[a].plurale ? "stanno" : "sta"} scegliendo la parola${S.O.parole > 1 ? ` ${S.parole.length + 1} di ${S.O.parole}` : ""}` : `Parola da ${S.punti} ${S.punti === 1 ? "punto" : "punti"}`;
         h += `<footer>${avviso}</footer>`;
-      } else if (S.pausa && inCorso()) h += `<footer>In pausa</footer>`;
+      }
       if (S.fase === "esito") {
         const tot = S.parole.reduce((s, p) => s + (p.ok ? p.punti : 0), 0);
         h += `<section class="annuncio" style="--c:${COLORI[a]}"><small>${S.O.parole > 1 ? "Turno finito" : { ok: "Indovinata!", passa: "Non indovinata" }[S.motivo] || "Tempo scaduto"}</small><h2>${nome}: +${tot}</h2><ul>${S.parole.map((p) => `<li class="${p.ok ? "si" : "no"}">${testo(p.parola ?? "…")}<i>${p.ok ? "+" + p.punti : "0"}</i></li>`).join("")}</ul></section>`;
@@ -271,7 +271,7 @@ export function avvia(app) {
     if (vecchi) h += `<div class="vecchia">Pagina vecchia ${vecchi}: ricaricatela</div>`;
     const mz = S.O.mezzanotte ? mancaMezzanotte() : Infinity; if (mz <= 900000) h += `<div class="orologio">Mezzanotte tra <b>${Math.floor(mz / 60000)}:${String(Math.floor(mz / 1000) % 60).padStart(2, "0")}</b></div>`;
     if (h !== ultimoHtml) sopra.innerHTML = ultimoHtml = h;
-    tastoPausa.hidden = !inCorso(); if (tastoPausa.dataset.su !== String(!!S.pausa)) { tastoPausa.dataset.su = String(!!S.pausa); tastoPausa.innerHTML = S.pausa ? ICONE.riprendi : ICONE.pausa; tastoPausa.setAttribute("aria-label", S.pausa ? "Riprendi" : "Pausa"); }
+    tastoPausa.hidden = S.fase === "finale" || !S.O.musicaVolume; if (tastoPausa.dataset.su !== String(!!S.muta)) { tastoPausa.dataset.su = String(!!S.muta); tastoPausa.innerHTML = S.muta ? ICONE.riprendi : ICONE.pausa; tastoPausa.title = S.muta ? "Fai ripartire la musica" : "Ferma la musica"; tastoPausa.setAttribute("aria-label", tastoPausa.title); }
     app.dataset.fase = S.fase; const vivo = ["pronto", "gioco", "esito"].includes(S.fase);
     app.style.setProperty("--c", vivo ? COLORI[a] : "#ffd23f"); tingi?.(vivo ? COLORI[a] : null); if (vivo) mat?.color.set("#d9cff2").lerp(new THREE.Color(COLORI[a]), 0.6);
   }

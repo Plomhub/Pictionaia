@@ -21,7 +21,11 @@ export class Musica {
     this.giro();
   }
   dove() { const a = this.attiva; return a && !a.via && a.nome === this.vuole ? Math.round(a.el.currentTime * 100) / 100 : null; }
-  pausa(si) { this.sospesa = si; const a = this.attiva; if (!a) return; if (si) a.el.pause(); else a.el.play().catch(() => { this.attiva = null; }); } // visore tolto dalla testa
+  // visore tolto dalla testa, o musica fermata a mano: riprende da dov'era, se nel frattempo il brano voluto non è cambiato
+  pausa(si) {
+    if (si === this.sospesa) return; this.sospesa = si; const a = this.attiva; if (!a) return;
+    if (si) a.el.pause(); else if (a.via || a.nome !== this.vuole) { a.via = 0; this.attiva = null; } else a.el.play().catch(() => { this.attiva = null; });
+  }
   livello(v, a, dura) { const t = this.audio().currentTime, p = v.g.gain; p.cancelScheduledValues(t); p.setValueAtTime(a ? 0 : p.value, t); p.linearRampToValueAtTime(a, t + Math.max(0.03, dura)); }
   giro() {
     const ctx = this.audio(), adesso = performance.now(); if (!ctx || ctx.state !== "running" || this.sospesa) return; const a = this.attiva;
