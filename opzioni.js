@@ -1,6 +1,6 @@
 // Dispetti e impostazioni: valori di partenza, limiti e testi. Usato da TV, telefoni e visore.
 // va tenuta uguale al numero ?v= in index.html: serve ad accorgersi se un dispositivo ha ancora la pagina vecchia
-export const VERSIONE = 35;
+export const VERSIONE = 37;
 // i colori della tavolozza: lo 0 è il bianco, che non si può né rubare né spegnere
 export const TINTE = ["#ffffff", "#ffd23f", "#ff8c42", "#f0413e", "#ff7ec8", "#a66bff", "#3f7cff", "#4fd8ff", "#3fce6a", "#9a6238", "#ffc9a0", "#0d0a14", "#9a9fab"];
 export const ORDINE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 11]; // come stanno nella tavolozza: sette sopra e sei sotto
@@ -17,6 +17,9 @@ export const DISPETTI = [
 ];
 const num = (k, nome, base, min, max, passo = 1, unita = "") => ({ k, nome, base, tipo: "num", min, max, passo, unita });
 const si = (k, nome, base) => ({ k, nome, base, tipo: "si" });
+const BRANO = [[0, "Nessuna"], [1, "Life is full of Joy"], [2, "Sweet 70s"]];
+// voci in più di un singolo canchero: il nome finisce con il suo id
+const PROPRIE = { incendio: [num("fuochi_incendio", "Quanti fuochi", 3, 1, 5), si("mira_incendio", "Fuochi da spegnere uno a uno, mirando", 0)], fuga: [num("corsa_fuga", "Velocità della fuga", 3, 1, 5)] };
 export const SEZIONI = [
   { titolo: "Partita", voci: [
     { k: "n", nome: "Squadre", base: 2, tipo: "scelta", valori: [2, 3, 4], fisso: true },
@@ -36,7 +39,7 @@ export const SEZIONI = [
     num("quanti", "Quanti piccioni", 3, 1, 6),
     num("svelti", "Velocità dei piccioni", 3, 1, 5),
     si("mirino", "Mirino contro i piccioni", 0) ] },
-  { titolo: "I singoli cancheri", dispetti: true, voci: DISPETTI.flatMap((d) => [si("on_" + d.id, d.nome, 1), num("costo_" + d.id, "Costo", d.costo, 0, 10), ...(d.durata ? [num("dura_" + d.id, d.voce || "Durata", d.durata, 3, 60, 1, "s")] : [])]) },
+  { titolo: "I singoli cancheri", dispetti: true, voci: DISPETTI.flatMap((d) => [si("on_" + d.id, d.nome, 1), num("costo_" + d.id, "Costo", d.costo, 0, 10), ...(d.durata ? [num("dura_" + d.id, d.voce || "Durata", d.durata, 3, 60, 1, "s")] : []), ...(PROPRIE[d.id] || [])]) },
   { titolo: "Dito medio", dito: true, voci: [
     si("dito", "Vendetta con il dito medio", 1),
     { k: "ditoQuando", nome: "Quando compare il cerchio", base: 0, tipo: "scelta", valori: [[0, "Canchero respinto"], [1, "Canchero subito"], [2, "Sempre"]] },
@@ -44,6 +47,11 @@ export const SEZIONI = [
     num("ditoTempo", "Quanto va tenuto alzato il dito", 2.5, 0.5, 6, 0.5, "s"),
     si("ditoPicc", "Piccioni sui telefoni", 1), num("ditoQuanti", "Quanti piccioni", 4, 1, 10), num("ditoSecondi", "Secondi per schiacciare i piccioni", 6, 2, 20, 1, "s"),
     si("ditoMani", "Mani che rubano la moneta", 1), num("ditoQuante", "Quante mani", 4, 1, 8), num("ditoSecondiM", "Secondi per fermare le mani", 6, 2, 20, 1, "s") ] },
+  { titolo: "Musica", voci: [
+    { k: "musicaInizio", nome: "Nella schermata iniziale", base: 1, tipo: "scelta", valori: BRANO },
+    { k: "musicaScelta", nome: "Mentre si sceglie la parola", base: 2, tipo: "scelta", valori: BRANO },
+    num("musicaVolume", "Volume della musica", 5, 0, 10),
+    si("musicaVisore", "Musica anche nel visore", 1) ] },
   { titolo: "Altro", voci: [si("aiuti", "Suggerimenti per chi disegna", 1), si("figura", "In TV si vede la testa di chi disegna", 0), num("pizzico", "Distanza delle dita per disegnare", 8, 5, 20, 1, "mm"), num("zonaCorpo", "Distanza minima dal corpo", 25, 0, 45, 5, "cm"), num("zonaTav", "Distanza minima dalla tavolozza", 7, 0, 20, 1, "cm"), si("cancella", "Bottone «Cancella tutto» nella tavolozza", 1), si("pollici", "Pollici su e giù per «Indovinata» e «Passa»", 1), si("oscilla", "In TV la vista gira intorno al disegno", 1), num("volume", "Volume dei suoni in TV", 5, 0, 10)] }
 ];
 const VOCI = [...SEZIONI.flatMap((s) => s.voci), si("mezzanotte", "", 1)]; // l'ultima ha il suo posto a parte, nella sezione Capodanno

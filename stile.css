@@ -153,3 +153,4 @@ canvas.vendetta { position: fixed; inset: 0; width: 100vw; height: 100%; z-index
 .tinte { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; } .tinte button { position: relative; aspect-ratio: 1; padding: 0; border-radius: 12px; background: transparent; border: 2px dashed #7c69ad; }
 .tinte button::before { content: ""; position: absolute; inset: 24%; border-radius: 6px; background: var(--t); opacity: .4; } .tinte button.su { border: 2px solid var(--tenue); background: var(--t); } .tinte button.su::before { display: none; } .tinte button:disabled { opacity: 1; }
 .voce small { color: var(--tenue); font-size: .85em; line-height: 1.35; }
+.crediti { font-size: .8rem; opacity: .7; } .ingresso .crediti { margin: 2vh 0 0; font-size: 1.9vh; color: var(--tenue); }

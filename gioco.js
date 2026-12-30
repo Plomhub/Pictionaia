@@ -31,7 +31,7 @@ function inizio() {
   app.innerHTML = `<section class="scelta"><h1>Pictionaia</h1><p>Disegna nell'aria, gli altri indovinano.</p>
     <button class="grande" data-r="tv">Questa è la TV</button>
     <button class="secondo" data-r="tel">Questo è un telefono</button>
-    <button class="secondo" data-r="visore">Questo è il visore</button></section>`;
+    <button class="secondo" data-r="visore">Questo è il visore</button><p class="crediti">Musica: Clement Panchout, www.clementpanchout.com (CC BY 4.0)</p></section>`;
   app.onclick = (e) => {
     const r = e.target.closest("button")?.dataset.r; if (!r) return; app.onclick = null;
     r === "tv" ? apriTV() : chiediCodice(r);
