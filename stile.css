@@ -154,8 +154,8 @@ canvas.vendetta { position: fixed; inset: 0; width: 100vw; height: 100%; z-index
 .tinte button::before { content: ""; position: absolute; inset: 24%; border-radius: 6px; background: var(--t); opacity: .4; } .tinte button.su { border: 2px solid var(--tenue); background: var(--t); } .tinte button.su::before { display: none; } .tinte button:disabled { opacity: 1; }
 .voce small { color: var(--tenue); font-size: .85em; line-height: 1.35; }
 .crediti { font-size: .8rem; opacity: .7; } .ingresso .crediti { margin: 2vh 0 0; font-size: 1.9vh; color: var(--tenue); }
-/* pausa: in alto a destra, in TV e nelle impostazioni */
+/* pausa della musica: in alto a destra, in TV e nelle impostazioni */
 #pausa { position: absolute; right: 4vh; top: 3vh; width: 10vh; height: 10vh; padding: 0; display: grid; place-items: center; border-radius: 3vh; z-index: 4; } #pausa[hidden], .nelfinale #pausa { display: none; }
-#pausa svg { width: 5vh; height: 5vh; display: block; } #pausa[data-su=true], .tel .pausa.su { background: var(--giallo); color: var(--fondo); }
+#pausa svg { width: 6.6vh; height: 6.6vh; display: block; } #pausa[data-su=true], .tel .pausa.su { background: var(--giallo); color: var(--fondo); }
 #sopra header > div:last-child { margin-right: 11.6vh; }
-.tel .pausa { margin-left: auto; padding: 11px 16px; line-height: 0; } .tel .pausa svg { width: 28px; height: 28px; } .tel .inpausa { color: var(--giallo); font-weight: 600; text-align: right; }
+.tel .pausa { margin-left: auto; padding: 11px 16px; line-height: 0; } .tel .pausa svg { width: 32px; height: 32px; } .tel .inpausa { color: var(--giallo); font-weight: 600; text-align: right; }
