@@ -199,7 +199,7 @@ export async function avvia(app, codice) {
     fuga = { t: 0, fase: "via", da: g.position.clone(), c, sotto: Math.max(0.24, c.y - m.y / 2), largo: Math.min(0.11, Math.max(0.03, Math.hypot(m.x, m.z) * 0.18)), raggio: Math.max(0.16, m.length() / 2), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(testaQ).setY(0).normalize(), s: 0, f: 0, inviato: 1, scosse: 0, verso: 0, estremo: null, ultima: 0, k: 0 };
     annuncia("Scappa! Mano da ragno, scuotila e tira", 5000, "Scappa!"); corsa?.ferma(); corsa = insegui(audio, audio?.destination);
   }
-  function fineFuga() { if (!fuga) return; const p = fuga.da; disegno.poni(p.x, p.y, p.z); fuga = null; mosso = true; effetti.corri(null); effetti.tessi(null); filo.invia({ t: "gambe", d: null }); filo.invia({ t: "tela", da: null }); finitoDispetto("fuga"); }
+  function fineFuga() { if (!fuga) return; corsa?.ferma(); corsa = null; const p = fuga.da; disegno.poni(p.x, p.y, p.z); fuga = null; mosso = true; effetti.corri(null); effetti.tessi(null); filo.invia({ t: "gambe", d: null }); filo.invia({ t: "tela", da: null }); finitoDispetto("fuga"); }
   function accendi() { // da uno a cinque focolai, il più possibile lontani tra loro; su un disegno piccolissimo possono essere meno
     const punti = [...disegno.tratti.values()].flatMap((t) => t.punti); if (!punti.length) return finitoDispetto("incendio");
     const c = [punti[Math.floor(Math.random() * punti.length)].clone()]; while (c.length < (S.O.fuochi_incendio || 3)) { let m = null, dm = 0.05; for (const p of punti) { const d = Math.min(...c.map((x) => x.distanceTo(p))); if (d > dm) { dm = d; m = p; } } if (!m) break; c.push(m.clone()); }
@@ -792,7 +792,7 @@ export async function avvia(app, codice) {
     if (!stormo.length) { finitoDispetto("piccione"); occasioneDito("piccione", true); annuncia((S?.O.quanti || 3) === 1 ? "Preso!" : "Presi tutti!", 1800); } else annuncia(`Preso! Ne ${vivi().length === 1 ? "resta 1" : `restano ${vivi().length}`}`, 1500); return true;
   }
   function viviDispetti(dt, ora, penna, altra, disegna, dopo) {
-    const adesso = performance.now(), fermo = !!S?.pausa;
+    const adesso = performance.now(), fermo = !!S?.pausa; corsa?.pausa(fermo);
     viviOccasione(dt);
     // colore impazzito
     if (S?.attivi?.colore > 0 && parola && !fermo) impazzisci(audio, audio?.destination);
@@ -909,7 +909,7 @@ export async function avvia(app, codice) {
       try { audio ??= new AudioContext(); audio.resume(); musica ??= new Musica(() => audio); } catch {}
       const s = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
       s.addEventListener("end", () => { fineTratto(); gesto = null; pagina(); inVR = false; seguiMusica(); }); await render.xr.setSession(s); posa = true; inVR = true; seguiMusica();
-      s.addEventListener("visibilitychange", () => { musica?.pausa(s.visibilityState === "hidden"); if (s.visibilityState === "visible") posa = true; }); render.xr.getReferenceSpace()?.addEventListener("reset", () => { posa = true; });
+      s.addEventListener("visibilitychange", () => { musica?.pausa(s.visibilityState === "hidden"); if (s.visibilityState === "hidden") corsa?.pausa(true); if (s.visibilityState === "visible") posa = true; }); render.xr.getReferenceSpace()?.addEventListener("reset", () => { posa = true; });
     } catch (err) { app.querySelector("p").textContent = "Non riesco ad aprire la VR: " + err.message; }
   };
   pagina();
