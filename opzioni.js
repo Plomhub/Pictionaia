@@ -1,6 +1,6 @@
 // Dispetti e impostazioni: valori di partenza, limiti e testi. Usato da TV, telefoni e visore.
 // va tenuta uguale al numero ?v= in index.html: serve ad accorgersi se un dispositivo ha ancora la pagina vecchia
-export const VERSIONE = 42;
+export const VERSIONE = 43;
 // i colori della tavolozza: lo 0 è il bianco, che non si può né rubare né spegnere
 export const TINTE = ["#ffffff", "#ffd23f", "#ff8c42", "#f0413e", "#ff7ec8", "#a66bff", "#3f7cff", "#4fd8ff", "#3fce6a", "#9a6238", "#ffc9a0", "#0d0a14", "#9a9fab"];
 export const ORDINE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 11]; // come stanno nella tavolozza: sette sopra e sei sotto
@@ -77,8 +77,7 @@ export function ripulisci(o = {}) {
 export const DITO = { colore: "#ff5cae", d: "M13.200 14V4.400a3.100 3.100 0 0 1 6.200 0V11.200Q19.800 9.700 21.600 9.700 23.900 9.700 23.900 12V13.700Q27.400 14 27.400 17.600V19Q27.400 23.600 23.600 26V31H9.200V26Q5.400 23.700 5.400 19.600V13.700a2.200 2.200 0 0 1 4.300-.700V11.600Q9.700 9.400 11.700 9.400 13.200 9.400 13.200 11z" };
 const svg = (d) => `<svg viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`;
 export const ICONE = {
-  /* nota + pausa e nota + via: riguardano la musica */ pausa: svg('<path d="M5 24V8l10-2.500v15.500" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linejoin="round"/><ellipse cx="3.800" cy="24.200" rx="3.400" ry="2.800" fill="currentColor"/><ellipse cx="13.600" cy="21.200" rx="3.400" ry="2.800" fill="currentColor"/><rect x="20.500" y="8" width="4" height="16" rx="1.500" fill="currentColor"/><rect x="27.500" y="8" width="4" height="16" rx="1.500" fill="currentColor"/>'),
-  riprendi: svg('<path d="M5 24V8l10-2.500v15.500" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linejoin="round"/><ellipse cx="3.800" cy="24.200" rx="3.400" ry="2.800" fill="currentColor"/><ellipse cx="13.600" cy="21.200" rx="3.400" ry="2.800" fill="currentColor"/><path d="M21.500 10v12l9-6z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
+  musica: svg('<path d="M10.500 24V8l14-3.500v16.500" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><ellipse cx="7.800" cy="24.200" rx="4.200" ry="3.500" fill="currentColor"/><ellipse cx="21.800" cy="21.200" rx="4.200" ry="3.500" fill="currentColor"/>'),
   dito: svg(`<path d="${DITO.d}" fill="${DITO.colore}"/>`),
   moneta: svg('<circle cx="16" cy="16" r="14" fill="#e2a400"/><circle cx="16" cy="15" r="13" fill="#ffd23f"/><circle cx="16" cy="15" r="9.5" fill="none" stroke="#e2a400" stroke-width="2"/><path d="M12 20c1-8 4-4 4-1s3 1 4-8" fill="none" stroke="#b27c00" stroke-width="2.6" stroke-linecap="round"/>'),
   ingranaggio: svg('<path fill="currentColor" d="M13.5 2h5l.8 3.7 2.7 1.1 3.2-2 3.5 3.5-2 3.2 1.1 2.7 3.7.8v5l-3.7.8-1.1 2.7 2 3.2-3.5 3.5-3.2-2-2.7 1.1-.8 3.7h-5l-.8-3.7-2.7-1.1-3.2 2-3.5-3.5 2-3.2-1.1-2.7L.5 20v-5l3.7-.8 1.1-2.7-2-3.2 3.5-3.5 3.2 2 2.7-1.1z" transform="translate(.7 -.8) scale(.95)"/><circle cx="16" cy="16" r="5" fill="var(--fondo)"/>'),

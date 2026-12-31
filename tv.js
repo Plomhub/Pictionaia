@@ -272,7 +272,7 @@ export function avvia(app) {
     if (vecchi) h += `<div class="vecchia">Pagina vecchia ${vecchi}: ricaricatela</div>`;
     const mz = S.O.mezzanotte ? mancaMezzanotte() : Infinity; if (mz <= 900000) h += `<div class="orologio">Mezzanotte tra <b>${Math.floor(mz / 60000)}:${String(Math.floor(mz / 1000) % 60).padStart(2, "0")}</b></div>`;
     if (h !== ultimoHtml) sopra.innerHTML = ultimoHtml = h;
-    tastoPausa.hidden = S.fase === "finale" || !S.O.musicaVolume; if (tastoPausa.dataset.su !== String(!!S.muta)) { tastoPausa.dataset.su = String(!!S.muta); tastoPausa.innerHTML = S.muta ? ICONE.riprendi : ICONE.pausa; tastoPausa.title = S.muta ? "Fai ripartire la musica" : "Ferma la musica"; tastoPausa.setAttribute("aria-label", tastoPausa.title); }
+    tastoPausa.hidden = S.fase === "finale" || !S.O.musicaVolume; if (tastoPausa.dataset.su !== String(!!S.muta)) { tastoPausa.dataset.su = String(!!S.muta); tastoPausa.innerHTML = ICONE.musica; tastoPausa.title = S.muta ? "Fai ripartire la musica" : "Ferma la musica"; tastoPausa.setAttribute("aria-label", tastoPausa.title); }
     app.dataset.fase = S.fase; const vivo = ["pronto", "gioco", "esito"].includes(S.fase);
     app.style.setProperty("--c", vivo ? COLORI[a] : "#ffd23f"); tingi?.(vivo ? COLORI[a] : null); if (vivo) mat?.color.set("#d9cff2").lerp(new THREE.Color(COLORI[a]), 0.6);
   }

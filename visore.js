@@ -6,7 +6,7 @@ import { COLORI, conA } from "./squadre.js";
 import { chiediCodice } from "./gioco.js";
 import { VERSIONE, batticuore, DITO, TINTE, ORDINE, acceso } from "./opzioni.js";
 import { Musica } from "./musica.js";
-import { Effetti, spari, saetta, soffio, thwip, passetti, spruzzo, slurp, ladro, tuba, pernacchia, frulla, impazzisci, sporca } from "./effetti.js";
+import { Effetti, spari, saetta, soffio, thwip, passetti, spruzzo, slurp, intingi, ladro, tuba, pernacchia, frulla, impazzisci, sporca } from "./effetti.js";
 
 const NERO = 11; // ha un filo chiaro attorno, altrimenti sullo sfondo scuro non si vede
 const BORDO = 0.082; // altezza del bordo del barattolo; il pugno comincia circa 4,5 cm più sotto
@@ -203,7 +203,7 @@ export async function avvia(app, codice) {
   function accendi() { // da uno a cinque focolai, il più possibile lontani tra loro; su un disegno piccolissimo possono essere meno
     const punti = [...disegno.tratti.values()].flatMap((t) => t.punti); if (!punti.length) return finitoDispetto("incendio");
     const c = [punti[Math.floor(Math.random() * punti.length)].clone()]; while (c.length < (S.O.fuochi_incendio || 3)) { let m = null, dm = 0.05; for (const p of punti) { const d = Math.min(...c.map((x) => x.distanceTo(p))); if (d > dm) { dm = d; m = p; } } if (!m) break; c.push(m.clone()); }
-    fuochi = { c, t: 0, inviato: 0 }; effetti.accendi(c); filo.invia({ t: "fuoco", p: c.flatMap(mm) }); annuncia(S.O.mira_incendio ? "Al fuoco! Mira e getta l'acqua" : "Al fuoco! Getta l'acqua", 4500, "Al fuoco!"); fruscio(0.8, 0.3);
+    fuochi = { c, t: 0, inviato: 0 }; miraA.pausa = 0; effetti.accendi(c); filo.invia({ t: "fuoco", p: c.flatMap(mm) }); annuncia(S.O.mira_incendio ? "Al fuoco! Mira e getta l'acqua" : "Al fuoco! Getta l'acqua", 4500, "Al fuoco!"); fruscio(0.8, 0.3);
   }
   function brucia() { // le parti vicine ai focolai spariscono
     fineTratto(); const R = 0.095, c = fuochi.c.filter(Boolean); fuochi = null; grazia = performance.now() + 5000; effetti.spegni(); filo.invia({ t: "spegni" });
@@ -250,7 +250,7 @@ export async function avvia(app, codice) {
     fineTratto(); disegno.sciogli(da.clone()); filo.invia({ t: "acqua", da: da.toArray().map((n) => Math.round(n * 1000) / 1000) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35));
   }
   // l'acqua a mira: conta la direzione dalla spalla alla boccia. La parabola arriva sul fuoco più vicino a quella direzione, e ogni lancio in avanti ne spegne uno
-  const LA = new THREE.Vector3(), LD = new THREE.Vector3(), LF = new THREE.Vector3(), LM = new THREE.Vector3(), LS = new THREE.Vector3(); let miraA = { i: -1, t: 0, altro: -1, da: 0 };
+  const LA = new THREE.Vector3(), LD = new THREE.Vector3(), LF = new THREE.Vector3(), LM = new THREE.Vector3(), LS = new THREE.Vector3(); let miraA = { i: -1, t: 0, altro: -1, da: 0, pausa: 0, fermo: 0, s: 0 };
   const fiamma = (i) => disegno.gruppo.localToWorld(LF.copy(fuochi.c[i])).setY(LF.y + 0.03);
   function miraAcqua(lato) {
     const adesso = performance.now(); secchio.updateMatrixWorld(); secchio.localToWorld(LA.set(0, 0.08, 0));
@@ -549,19 +549,21 @@ export async function avvia(app, codice) {
   // Dopo i pollici in su o in giù la mano si riapre e il pollice sfiora l'indice: sembra un pizzico. Si conta da quanto il gesto è finito
   let calma = 0; const presa = { i: -1, t: 0, valida: false, persa: 0, m: null }, RIEMPI = 0.8, daTenere = () => !!S?.O.tieniParola, paroleAccese = () => daTenere() ? calma > 0 : calma >= 1;
   function contaCalma(m, dt) {
-    const mano = !!m?.input.hand; if (!offerta) { calma = 0; return; } if (!m || (mano && !m.viste)) return;
+    const mano = !!m?.input.hand; if (!offerta && S?.fase !== "esito") { calma = 0; return; } if (!m || (mano && !m.viste)) return;
     calma = mano && ((pollice(m) && m.stretta > 0.03) || (!daTenere() && pugno(m) && dritto(m, "index") < 0.55)) ? 0 : calma + dt;
   }
+  // FATTO usa la stessa attesa, di un secondo e senza barra, qualunque sia l'impostazione delle parole
   // la parola si riempie tenendo il pizzico: se la mano esce cala piano, se il visore la perde un attimo aspetta
   function tieniParola(m, era, id, dt) {
-    if (!offerta || !daTenere() || S.pausa || S.punti != null) { presa.i = -1; presa.t = presa.persa = 0; presa.valida = false; presa.m = null; return; }
+    const fine = S?.fase === "esito"; if (S?.pausa || (fine ? ultimoTurno() || !fattoPronto() : !offerta || !daTenere() || S.punti != null)) { presa.i = -1; presa.t = presa.persa = 0; presa.valida = false; presa.m = null; return; }
     presa.m ??= m; const via = !m || (m.input.hand && !m.viste) || m !== presa.m; if (via && (presa.persa += dt) < 0.6) return; // mano persa (o al suo posto si vede solo l'altra): si aspetta un attimo
     const torna = !via && presa.persa > 0; if (via) { presa.valida = false; if (m && m !== presa.m) { presa.m = m; presa.persa = 0; } } else presa.persa = 0;
     if (!m?.premuto || !calma) presa.valida = false; else if (!era || torna) presa.valida = true; // vale solo un pizzico cominciato dopo aver abbassato i pollici
-    const i = presa.valida && !presa.persa && /^w\d$/.test(id || "") ? +id[1] : -1;
-    if (i >= 0 && (presa.i === i || !presa.t)) { if (presa.i !== i) tasti.clic(true); presa.i = i; presa.t += dt / RIEMPI; if (presa.t >= 1) { vibra(m, 0.6, 35); presa.t = 0; presa.i = -1; presa.valida = false; scegli(i); } }
-    else if (presa.t) { presa.t = Math.max(0, presa.t - dt * (i >= 0 ? 4 : 0.7)); if (!presa.t) presa.i = -1; } // su un'altra parola cala in fretta e poi si riempie quella
+    const i = !presa.valida || presa.persa ? -1 : fine ? (id === "fatto" ? 3 : -1) : /^w\d$/.test(id || "") ? +id[1] : -1;
+    if (i >= 0 && (presa.i === i || !presa.t)) { if (presa.i !== i && !fine) tasti.clic(true); presa.i = i; presa.t += dt / (fine ? 1 : RIEMPI); if (presa.t >= 1) { vibra(m, 0.6, 35); presa.t = 0; presa.i = -1; presa.valida = false; if (fine) consegna(); else scegli(i); } }
+    else if (presa.t) { presa.t = Math.max(0, presa.t - dt * (i >= 0 || fine ? 4 : 0.7)); if (!presa.t) presa.i = -1; } // su un'altra parola cala in fretta e poi si riempie quella
   }
+  function consegna() { fatto = performance.now(); tasti.pronto(); filo.invia({ t: "fatto", turno: S.turno }); }
   function disegnaGrande() {
     const p = grande, a = S ? S.turno % S.O.n : 0, nome = S?.squadre[a].nome, k = COLORI[a];
     const base = (t, s) => { p.riquadro(0, 0, 1200, 680, 60, S && S.fase !== "attesa" && S.fase !== "finale" ? k : "#54447f"); p.riquadro(12, 12, 1176, 656, 50, "#3a2d5c"); p.scritta(t, 600, 120, 84, "#fff1dc", 600, 1100); if (s) p.scritta(s, 600, 215, 46, "#cfc3ea", 500, 1100); };
@@ -571,9 +573,9 @@ export async function avvia(app, codice) {
       if (modo === "rete") base("Mi ricollego alla TV…", "Resta con il visore acceso, ci penso io.");
       if (modo === "pausa") base("In pausa", "Si riprende dalla TV o dal telefono dell'organizzatore.");
       if (modo === "attesa") base("Tutto pronto", "Dal telefono, ingranaggio e poi «Inizia».");
-      if (modo === "esito") base(S.O.parole > 1 ? "Turno finito!" : { ok: "Indovinata!", passa: "Turno finito" }[S.motivo] || "Tempo scaduto!", ultimoTurno() ? "Era l'ultimo turno: togli il visore, il risultato arriva in TV." : "Premi FATTO e passa il visore all'altra squadra.");
+      if (modo === "esito") base(S.O.parole > 1 ? "Turno finito!" : { ok: "Indovinata!", passa: "Turno finito" }[S.motivo] || "Tempo scaduto!", ultimoTurno() ? "Era l'ultimo turno: togli il visore, il risultato arriva in TV." : "Tieni premuto FATTO e passa il visore all'altra squadra.");
       if (modo === "esito" && !ultimoTurno()) {
-        const ok = fattoPronto(), su = ok && p.tasto("fatto", 330, 330, 540, 190, () => { fatto = performance.now(); tasti.pronto(); filo.invia({ t: "fatto", turno: S.turno }); }); p.x.globalAlpha = ok ? 1 : 0.3; p.riquadro(330, 330, 540, 190, 60, su ? "#fff1dc" : k); p.scritta("FATTO", 600, 428, 84, "#1f1733"); p.x.globalAlpha = 1;
+        const ok = fattoPronto(), su = ok && p.tasto("fatto", 330, 330, 540, 190, () => {} /* ci pensa tieniParola */); p.x.globalAlpha = ok ? 1 : 0.3; p.riquadro(330, 330, 540, 190, 60, su ? "#fff1dc" : k); p.scritta("FATTO", 600, 428, 84, "#1f1733"); p.x.globalAlpha = 1;
       }
       if (modo === "finale") base("Partita finita", "Il risultato è sulla TV.");
       if (modo === "pronto") {
@@ -584,8 +586,9 @@ export async function avvia(app, codice) {
         base(S.O.parole > 1 ? `Parola ${S.parole.length + 1} di ${S.O.parole}` : "Scegli cosa disegnare", daTenere() ? (aMani() ? "Tieni uniti pollice e indice sulla parola" : "Tieni premuto il grilletto sulla parola") + (S.iniziato ? `  ·  ${tempo()}` : "") : S.iniziato ? `Il tempo corre: ${tempo()}` : "Il tempo parte quando scegli.");
         offerta.forEach((w, i) => {
           const x = 50 + i * 375, su = paroleAccese() && p.tasto("w" + i, x, 280, 350, 340, () => { if (!daTenere()) scegli(i); }), pieno = presa.i === i ? Math.min(1, presa.t) : 0; p.x.globalAlpha = paroleAccese() ? 1 : 0.35;
-          p.riquadro(x, 280, 350, 340, 50, pieno ? "#fff1dc" : su ? k : "#fff1dc");
-          if (pieno) { p.x.save(); p.x.beginPath(); p.x.roundRect(x, 280, 350, 340, 50); p.x.clip(); p.x.fillStyle = "#3fce6a"; p.x.fillRect(x, 280, 350 * pieno, 340); p.x.restore(); }
+          if (daTenere() && (su || pieno)) p.riquadro(x - 9, 271, 368, 358, 58, k); // il bordo dice dove si punta: il pieno è solo della parola che si sta scegliendo
+          p.riquadro(x, 280, 350, 340, 50, su && !daTenere() ? k : "#fff1dc");
+          if (pieno) { p.x.save(); p.x.beginPath(); p.x.roundRect(x, 280, 350, 340, 50); p.x.clip(); p.x.fillStyle = k; p.x.fillRect(x, 280, 350 * pieno, 340); p.x.restore(); }
           const righe = w.length > 11 && w.includes(" ") ? spezza(w) : [w];
           righe.forEach((r, j) => p.scritta(r, x + 175, 410 + (j - (righe.length - 1) / 2) * 62, 62, "#1f1733", 600, 310));
           p.scritta(`${S.O["p" + i]} ${S.O["p" + i] === 1 ? "punto" : "punti"}`, x + 175, 560, 42, pieno > 0.4 ? "#1f1733" : "#5b4a86", 600); p.x.globalAlpha = 1;
@@ -668,7 +671,7 @@ export async function avvia(app, codice) {
       let inTanica = false, dTanica = 9, dBocc = 9;
       if (tanica.visible && (!mano || penna.viste)) {
         const q = tanica.worldToLocal(V1.copy(mano ? penna.indice : penna.punta.getWorldPosition(V2))), lato = Math.hypot(q.x, q.z); dTanica = Math.hypot(lato, q.y - 0.075); dBocc = Math.hypot(Math.max(0, lato - 0.04), q.y - Math.min(0.1, Math.max(-0.06, q.y))); inTanica = lato < 0.055 && q.y > -0.05 && q.y < 0.15;
-        if (!intinto && !attivo && lato < 0.038 && q.y < BORDO - (S?.O.fondo || 7) / 100 && q.y > -0.045) { intinto = true; if (bucato) { bucato = false; finitoDispetto("buco"); annuncia("Buco tappato!", 1800); occasioneDito("buco", true); } if (colore < 1) { colore = Math.min(1, colore + 1 / (S?.O.immersioni || 4)); onda = 1; suono(260 + colore * 260, 620 + colore * 500, 0.14); vibra(penna, 0.6, 50); } }
+        if (!intinto && !attivo && lato < 0.038 && q.y < BORDO - (S?.O.fondo || 7) / 100 && q.y > -0.045) { intinto = true; if (bucato) { bucato = false; finitoDispetto("buco"); annuncia("Buco tappato!", 1800); occasioneDito("buco", true); } if (colore < 1) { colore = Math.min(1, colore + 1 / (S?.O.immersioni || 4)); onda = 1; intingi(audio, audio?.destination, () => suono(260 + colore * 260, 620 + colore * 500, 0.14)); vibra(penna, 0.6, 50); } }
         else if (intinto && (lato > 0.052 || q.y > 0.094)) intinto = false;
       } else intinto = false;
       const LX = pan === mini ? 0.13 : 0.2, LY = pan.alto;
@@ -723,7 +726,12 @@ export async function avvia(app, codice) {
         const passo = s - giro.estremo; if (giro.verso >= 0 ? passo > 0 : passo < 0) giro.estremo = s; // si continua nello stesso verso
         if (giro.verso >= 0 ? passo < -0.04 : passo > 0.04) { giro.verso = passo < 0 ? -1 : 1; giro.estremo = s; giro.quando = ora; schizzo = 1; if (giro.verso > 0) giro.colpi++; if (giro.colpi < 3) fruscio(0.16, 0.12); }
         if (ora - giro.quando > 2000) { giro.colpi = 0; giro.verso = 0; giro.estremo = s; giro.quando = ora; }
-        if (fuochi && S.O.mira_incendio) { miraAcqua(penna.lato); if (giro.colpi) { giro.colpi = 0; if (gettaMirando()) { giro = null; secchio.visible = false; effetti.mira(null); effetti.mirino.visible = false; } } }
+        if (fuochi && S.O.mira_incendio) {
+          if (miraA.pausa) { // dopo un lancio il braccio rimbalza: finché la mano non si è fermata un attimo (al massimo 1,5 s) non si mira e non si lancia, altrimenti si spegnerebbe da solo anche il fuoco vicino
+            if (Math.abs(s - miraA.s) > 0.025) { miraA.s = s; miraA.fermo = ora; } giro.colpi = giro.verso = 0; giro.estremo = s; effetti.mira(null); effetti.mirino.visible = false;
+            if ((ora - miraA.pausa > 700 && ora - miraA.fermo > 250) || ora - miraA.pausa > 1500) { miraA.pausa = 0; miraA.i = -1; }
+          } else { miraAcqua(penna.lato); if (giro.colpi) { giro.colpi = 0; const finiti = gettaMirando(); effetti.mira(null); effetti.mirino.visible = false; if (finiti) { giro = null; secchio.visible = false; } else { miraA.pausa = miraA.fermo = ora; miraA.s = s; } } }
+        }
         else if (giro.colpi >= 3) { getta(secchio.localToWorld(V2.set(0, 0.08, 0))); giro = null; secchio.visible = false; }
       } else if (giro?.tipo === "spingi") { if (vuole === "spingi") portaColPalmo(penna.telaio, ora, dt); }
       else if (giro || sx || sy) {
