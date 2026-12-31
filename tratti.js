@@ -5,21 +5,26 @@ const CAL = 5, PASSO = 0.005, MAX_TAGLI = 5;
 export const MAX_PUNTI = 300;
 const materiali = new Map();
 // le setole: striature lungo il tratto, calcolate dalla scheda grafica. Nel "colore" dei vertici viaggiano la posizione attorno al tratto e la distanza dall'inizio
-const setoloso = (s) => {
-  s.fragmentShader = `float hS(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// uL: quanto il tratto è stato lisciato, da 0 (setole ben visibili) a 1 (superficie uniforme)
+const setoloso = (s, L) => {
+  s.uniforms.uL = L; s.fragmentShader = `uniform float uL; float hS(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float setola(float a, float x, float n){ a *= n; float i = floor(a), f = fract(a), j = floor(x), g = fract(x); f = f * f * (3.0 - 2.0 * f); g = g * g * (3.0 - 2.0 * g); float i1 = mod(i + 1.0, n); i = mod(i, n);
       return mix(mix(hS(vec2(i, j)), hS(vec2(i1, j)), f), mix(hS(vec2(i, j + 1.0)), hS(vec2(i1, j + 1.0)), f), g); }
     ` + s.fragmentShader.replace("#include <color_fragment>", `float giroS = atan(vColor.y, vColor.x) / 6.2831853 + 0.5, finezza = length(vec2(length(dFdx(vColor.xy)), length(dFdy(vColor.xy)))) / 6.2831853;
       float grosse = setola(giroS, vColor.z * 9.0, 15.0) - 0.5, fini = setola(giroS, vColor.z * 16.0 + 7.0, 37.0) - 0.5;
-      float tonoS = 0.95 + 0.62 * grosse * (1.0 - smoothstep(0.25, 0.7, finezza * 15.0)) + 0.5 * fini * (1.0 - smoothstep(0.25, 0.7, finezza * 37.0)); diffuseColor.rgb *= tonoS;`)
+      float tonoS = 0.95 + 0.62 * grosse * (1.0 - smoothstep(0.25, 0.7, finezza * 15.0)) + 0.5 * fini * (1.0 - smoothstep(0.25, 0.7, finezza * 37.0)); tonoS = mix(tonoS, 0.98, uL); diffuseColor.rgb *= tonoS;`)
     .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= tonoS;")
     // solo i colori quasi neri prendono un riflesso tenue verso i bordi: senza, sullo sfondo scuro sparirebbero e non si vedrebbe la forma
     .replace("#include <opaque_fragment>", "float buioS = 1.0 - smoothstep(0.004, 0.03, max(diffuse.r, max(diffuse.g, diffuse.b))); outgoingLight += buioS * vec3(0.10, 0.085, 0.145) * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.6);\n#include <opaque_fragment>");
 };
-const materiale = (c) => {
-  if (!materiali.has(c)) { const m = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.36), vertexColors: true }); m.onBeforeCompile = setoloso; m.customProgramCacheKey = () => "setole"; materiali.set(c, m); }
-  return materiali.get(c);
+// tre versioni dello stesso colore: "" setoloso, "passa" mentre viene lisciato, "liscio" a lavoro finito
+const LISCIO = { value: 0 }, QUANTO = { "": { value: 0 }, passa: LISCIO, liscio: { value: 1 } };
+const materiale = (c, tipo = "") => {
+  const k = c + tipo; if (!materiali.has(k)) { const m = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.36), vertexColors: true }); m.onBeforeCompile = (s) => { setoloso(s, QUANTO[tipo]); if (tipo === "passa") scivola(s); }; m.customProgramCacheKey = () => tipo === "passa" ? "setole-passa" : "setole"; materiali.set(k, m); }
+  return materiali.get(k);
 };
+// mentre si liscia, ogni punto va dalla forma vecchia (position) a quella nuova (posL)
+const scivola = (s) => { s.vertexShader = "uniform float uL; attribute vec3 posL; attribute vec3 norL;\n" + s.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mix(normal, norL, uL);").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = mix(position, posL, uL);"); };
 const T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Vector3(), D = new THREE.Vector3(), V = new THREE.Vector3();
 const X = new THREE.Vector3();
 // valori casuali ma sempre uguali, così visore e TV disegnano le stesse setole
@@ -31,11 +36,11 @@ export class Tratto {
   constructor({ id, g, c, w, k = 0, v = 0, o = 0 }) {
     Object.assign(this, { id, g, c, w, punti: [], sporco: false, lati: w > 0.012 ? 18 : w > 0.006 ? 14 : 8, posti: 0 });
     this.morbidi = []; this.arco = [0]; this.ritmo = [v]; this.inizio = o; // punti ammorbiditi, distanza dall'inizio, velocità della mano
-    this.segue = !!(k & 1); this.prosegue = !!(k & 2); // continua un tratto precedente, è continuato da uno successivo: lì niente punta
+    this.segue = !!(k & 1); this.prosegue = !!(k & 2); this.liscio = !!(k & 4); this.steso = false; this.passa = 0; this.volta = 0; // continua un tratto precedente, è continuato da uno successivo: lì niente punta
     // i pezzi di curva già definitivi non vengono più ricalcolati
     this.fermo = { i: 0, k: 0, n: new THREE.Vector3() }; this.rilievo = new Float32Array(this.lati);
     this.geo = new THREE.BufferGeometry(); this.allarga(160);
-    this.mesh = new THREE.Mesh(this.geo, materiale(c)); this.mesh.frustumCulled = false;
+    this.mesh = new THREE.Mesh(this.geo, materiale(c, this.liscio ? "liscio" : "")); this.mesh.frustumCulled = false;
   }
   allarga(anelli) {
     const L = this.lati, pos = new Float32Array(anelli * L * 3), nor = new Float32Array(anelli * L * 3), col = new Float32Array(anelli * L * 3), ind = new Uint16Array((anelli - 1) * L * 6);
@@ -51,12 +56,14 @@ export class Tratto {
   // grossezza del pennello a distanza s dall'inizio: parte e finisce sottile, si assottiglia quando la mano corre
   grossezza(s, ritmo) {
     const w = this.w, tot = this.lungo, corto = Math.min(1, tot / (w * 5)), da = this.segue ? 1 : dolce(s / Math.min(w * 4, tot * 0.5 + 1e-6)), a = this.prosegue ? 1 : Math.min(1, (tot - s) / Math.min(this.coda, tot * 0.5 + 1e-6));
-    return w * (1 - corto * 0.5 * (1 - da)) * (1 - corto * 0.8 * (1 - Math.sqrt(Math.max(0, a)))) * (1.14 - 0.42 * dolce((ritmo - 0.006) / 0.028));
+    const corsa = 1.14 - 0.42 * dolce((ritmo - 0.006) / 0.028); // lisciato: quasi la stessa grossezza dappertutto
+    return w * (1 - corto * 0.5 * (1 - da)) * (1 - corto * 0.8 * (1 - Math.sqrt(Math.max(0, a)))) * (this.liscio ? 0.68 + corsa * 0.27 : corsa);
   }
   anello(k, centro, raggio, avanti, spinta, s) {
     // spinta: quanto la normale guarda lungo il tratto (serve per le punte tonde)
     const L = this.lati, R = this.rilievo, largo = Math.sqrt(Math.max(0, 1 - spinta * spinta)); P.copy(centro).addScaledVector(T, avanti);
-    const fine = this.prosegue ? 0 : dolce(1 - (this.lungo - s) / this.coda) * Math.min(1, this.lungo / (this.w * 8)), forza = L < 10 ? 0.12 : 0.2;
+    if (this.liscio) this.asse.push(centro.x, centro.y, centro.z, avanti ? 0 : raggio, s);
+    const fine = this.prosegue || this.liscio ? 0 : dolce(1 - (this.lungo - s) / this.coda) * Math.min(1, this.lungo / (this.w * 8)), forza = this.liscio ? 0 : L < 10 ? 0.12 : 0.2;
     for (let l = 0; l < L; l++) R[l] = 1 - forza * (0.65 * caso(l + 3) + 0.35 * onda(l, (s + this.inizio) * 14)) - fine * 0.22 * caso(l + 40);
     for (let l = 0; l < L; l++) {
       const a = l / L * Math.PI * 2, i = (k * L + l) * 3, ca = Math.cos(a), sa = Math.sin(a), r = raggio * R[l], piega = -(R[(l + 1) % L] - R[(l + L - 1) % L]) * L / (4 * Math.PI) * 0.8;
@@ -94,6 +101,7 @@ export class Tratto {
   }
   aggiorna() {
     if (!this.sporco) return; this.sporco = false;
+    if (this.liscio) { if (this.passa) this.arriva(); this.fermo.i = this.fermo.k = 0; this.fermo.n.set(0, 0, 0); this.asse = []; this.griglia = null; this.steso = false; this.volta++; } // un tratto liscio si rifà sempre da capo
     const n = this.punti.length, F = this.fermo; if (!n) return; this.coda = this.w * 8;
     this.ammorbidisci(F.i ? F.i + 1 : 0); const p = this.morbidi, A = this.arco, H = this.ritmo;
     let k = F.k; const daAnello = k; N.copy(F.n);
@@ -120,9 +128,66 @@ export class Tratto {
   }
   // t prosegue questo tratto (cambio di colore o tratto molto lungo): nel punto di unione niente punte sottili
   unisci(t) { if (!this.punti.length || !t.punti.length || this.punti.at(-1).distanceToSquared(t.punti[0]) > 1e-7) return; this.aggiorna(); this.prosegue = t.segue = true; t.ritmo[0] = this.ritmo[this.punti.length - 1]; this.sporco = t.sporco = true; }
+  // --- LISCIA --- da qui in poi il tratto è liscio, ma la forma nuova si calcola un po' alla volta (vedi stendi)
+  liscia() { this.aggiorna(); this.liscio = true; this.steso = false; this.passa = 1; const a = this.geo.attributes; this.geo.setAttribute("posL", a.position); this.geo.setAttribute("norL", a.normal); this.mesh.material = materiale(this.c, "passa"); }
+  // calcola la forma liscia e la mette accanto a quella vecchia: la scheda grafica passa dall'una all'altra
+  prepara() {
+    const p = this.pos.slice(), n = this.nor.slice(); this.passa = 0; this.sporco = true; this.aggiorna(); this.passa = 2; const g = this.geo, riempi = (v) => { if (v.length === this.pos.length) return v; const x = new Float32Array(this.pos.length); x.set(v); return x; };
+    const a = g.attributes, pl = a.position, nl = a.normal; g.dispose(); g.setAttribute("position", new THREE.BufferAttribute(riempi(p), 3)); g.setAttribute("normal", new THREE.BufferAttribute(riempi(n), 3)); g.setAttribute("posL", pl); g.setAttribute("norL", nl);
+  }
+  // fine del passaggio: resta solo la forma nuova
+  arriva() { if (!this.passa) return; if (this.passa === 1) this.prepara(); this.passa = 0; const g = this.geo, a = g.attributes, p = a.posL, n = a.norL; g.dispose(); g.deleteAttribute("posL"); g.deleteAttribute("norL"); g.setAttribute("position", p); g.setAttribute("normal", n); this.mesh.material = materiale(this.c, "liscio"); }
+  // i pezzetti dell'asse divisi in cubetti di spazio, per trovare subito quelli vicini
+  cubetti() {
+    if (this.griglia) return this.griglia; const A = this.asse, s = [], passo = this.w * 0.5, lato = Math.max(0.02, this.w * 2.5), m = new Map(), b = new THREE.Box3(); let u = -1;
+    for (let i = 0; i < A.length; i += 5) { if (!A[i + 3]) continue; const prossimo = i + 5 >= A.length || !A[i + 8]; if (u >= 0 && A[i + 4] - A[u + 4] < passo && !prossimo) continue; if (u >= 0) s.push(A[u], A[u + 1], A[u + 2], A[i], A[i + 1], A[i + 2], A[u + 3], A[i + 3], (A[u + 4] + A[i + 4]) / 2); u = i; }
+    for (let i = 0, k = 0; i < s.length; i += 9, k++) { b.expandByPoint(D.set(s[i], s[i + 1], s[i + 2])); b.expandByPoint(D.set(s[i + 3], s[i + 4], s[i + 5]));
+      const c = [0, 1, 2].map((j) => [Math.floor(Math.min(s[i + j], s[i + j + 3]) / lato), Math.floor(Math.max(s[i + j], s[i + j + 3]) / lato)]);
+      for (let x = c[0][0]; x <= c[0][1]; x++) for (let y = c[1][0]; y <= c[1][1]; y++) for (let z = c[2][0]; z <= c[2][1]; z++) { const h = cubo(x, y, z), v = m.get(h); v ? v.push(k) : m.set(h, [k]); } }
+    return this.griglia = { s: Float32Array.from(s), m, lato, b, visto: new Int32Array(s.length / 9).fill(-1) };
+  }
   vicino(v, dist) { const d = (dist + this.w) ** 2; return this.punti.some((p) => p.distanceToSquared(v) < d); }
-  dati() { return { t: "s", id: this.id, g: this.g, c: this.c, w: this.w, k: (this.segue ? 1 : 0) | (this.prosegue ? 2 : 0), v: Math.round(this.ritmo[0] * 1e4) / 1e4, o: Math.round(this.inizio * 1e3) / 1e3, p: this.punti.flatMap((p) => mm(p)) }; }
+  dati() { return { t: "s", id: this.id, g: this.g, c: this.c, w: this.w, k: (this.segue ? 1 : 0) | (this.prosegue ? 2 : 0) | (this.liscio ? 4 : 0), v: Math.round(this.ritmo[0] * 1e4) / 1e4, o: Math.round(this.inizio * 1e3) / 1e3, p: this.punti.flatMap((p) => mm(p)) }; }
 }
+const cubo = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
+// Riempie i solchi tra le passate vicine dello stesso colore: dove due passate si toccano la superficie si gonfia un po' e cambia direzione con dolcezza, come se fossero fuse.
+// È un lavoro a pezzetti (yield dopo ogni anello), così il visore non si blocca
+const unito = (a, b) => a.prosegue && b.segue && a.punti.at(-1).distanceToSquared(b.punti[0]) < 1e-7; // b è la continuazione di a
+export function* stendi(tutti) {
+  const lisci = [...tutti].filter((t) => t.liscio && t.punti.length), fare = lisci.filter((t) => !t.steso), PUNTO = []; let timbro = 0;
+  for (const t of fare) { if (t.passa === 1) t.prepara(); else t.aggiorna(); yield; }
+  for (const t of fare) {
+    const volta = t.volta, L = t.lati, pos = t.pos, nor = t.nor, A = t.asse, anelli = A.length / 5;
+    const mia = t.cubetti(), amici = lisci.filter((x) => x.c === t.c && x.punti.length > 1 && x.asse).map((x) => ({ x, g: x.cubetti(), k: 1.6 * Math.min(x.w, t.w), da: x === t ? 0 : unito(x, t) ? x.lungo : unito(t, x) ? -t.lungo : null })).filter((a) => a.g.s.length && (mia.b.isEmpty() || a.g.b.clone().expandByScalar(2.6 * a.x.w + t.w * 1.5).intersectsBox(mia.b))); yield;
+    for (let q = 0; q < anelli; q++) {
+      if (t.volta !== volta) break; const cx = A[q * 5], cy = A[q * 5 + 1], cz = A[q * 5 + 2], arco = A[q * 5 + 4]; let n = 0; timbro++;
+      for (const { g, k, da, x: altro } of amici) {
+        const R = 2.6 * altro.w + t.w * 1.1, l = g.lato, s = g.s, b = g.b; if (cx < b.min.x - R || cx > b.max.x + R || cy < b.min.y - R || cy > b.max.y + R || cz < b.min.z - R || cz > b.max.z + R) continue;
+        const x1 = Math.floor((cx + R) / l), y1 = Math.floor((cy + R) / l), z1 = Math.floor((cz + R) / l);
+        for (let x = Math.floor((cx - R) / l); x <= x1; x++) for (let y = Math.floor((cy - R) / l); y <= y1; y++) for (let z = Math.floor((cz - R) / l); z <= z1; z++) {
+          const v = g.m.get(cubo(x, y, z)); if (v) for (const j of v) { if (g.visto[j] === timbro) continue; g.visto[j] = timbro; const i = j * 9; const peso = da === null ? 1 : Math.max(0, Math.min(1, (Math.abs(s[i + 8] - da - arco) / t.w - 2.2) / 2)); // i pezzi della stessa passata non gonfiano
+            const ax = s[i], ay = s[i + 1], az = s[i + 2], dx = s[i + 3] - ax, dy = s[i + 4] - ay, dz = s[i + 5] - az, u = Math.min(1, Math.max(0, ((cx - ax) * dx + (cy - ay) * dy + (cz - az) * dz) / (dx * dx + dy * dy + dz * dz + 1e-12))), ex = cx - ax - dx * u, ey = cy - ay - dy * u, ez = cz - az - dz * u;
+            if (ex * ex + ey * ey + ez * ez < R * R) { PUNTO[n++] = s; PUNTO[n++] = i; PUNTO[n++] = k; PUNTO[n++] = peso; PUNTO[n++] = altro.w; } }
+        }
+      }
+      if (n) for (let l = 0; l < L; l++) {
+        const o = (q * L + l) * 3, x = pos[o], y = pos[o + 1], z = pos[o + 2]; let meglio = 0, d = 0, forza = 1, kk = 0, nx = 0, ny = 0, nz = 0, fx = 0, fy = 0, fz = 0;
+        for (let c = 0; c < n; c += 5) {
+          const s = PUNTO[c], i = PUNTO[c + 1], k = PUNTO[c + 2], ax = s[i], ay = s[i + 1], az = s[i + 2], dx = s[i + 3] - ax, dy = s[i + 4] - ay, dz = s[i + 5] - az, u = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz + 1e-12))), ex = x - ax - dx * u, ey = y - ay - dy * u, ez = z - az - dz * u;
+          const w = PUNTO[c + 4], e2 = ex * ex + ey * ey + ez * ez, a = e2 / (w * w); if (a < 6.8) { const f = Math.exp(-a) * Math.sqrt(dx * dx + dy * dy + dz * dz) / (w * w * w); fx += ex * f; fy += ey * f; fz += ez * f; } // la direzione della superficie dipende solo da dove ci si trova, non da quale passata: così tra una e l'altra non si vede il confine
+          if (!PUNTO[c + 3]) continue; const e = Math.sqrt(e2), v = e - s[i + 6] - (s[i + 7] - s[i + 6]) * u, h = (1 - v / k) * PUNTO[c + 3]; if (h > meglio && e > 1e-6) { meglio = h; d = v; kk = k; forza = PUNTO[c + 3]; nx = ex / e; ny = ey / e; nz = ez / e; }
+        }
+        const e = Math.sqrt(fx * fx + fy * fy + fz * fz); if (e < 1e-9) continue; fx /= e; fy /= e; fz /= e;
+        if (meglio) { const h = Math.max(0, 1 - Math.abs(d) / kk), g = h * h * kk / 4 * forza * Math.min(1, (1 - nx * nor[o] - ny * nor[o + 1] - nz * nor[o + 2]) * 1.2); pos[o] = x + fx * g; pos[o + 1] = y + fy * g; pos[o + 2] = z + fz * g; }
+        nor[o] = fx; nor[o + 1] = fy; nor[o + 2] = fz;
+      }
+      yield;
+    }
+    if (t.volta !== volta) continue; t.steso = true; const a = t.geo.attributes; for (const x of t.passa ? [a.posL, a.norL] : [a.position, a.normal]) { x.clearUpdateRanges(); x.needsUpdate = true; } yield;
+  }
+}
+const LAPPATE = [[0.1, 0.42], [1.1, 1.42], [2.1, 2.52]]; // i tre momenti del suono: a ognuno il disegno diventa più liscio
+
 // coordinate in decimi di millimetro, per spedirle leggere
 export const mm = (p) => [Math.round(p.x * 1e4), Math.round(p.y * 1e4), Math.round(p.z * 1e4)];
 
@@ -149,13 +214,22 @@ export class Disegno {
   constructor(scena) { this.gruppo = new THREE.Group(); scena.add(this.gruppo); this.tratti = new Map(); this.schegge = []; this.colate = []; this.eta = 0;
     // un granello invisibile tiene pronto l'effetto, così la prima volta non scatta
     const seme = new THREE.Mesh(new THREE.TetrahedronGeometry(0.0005), sciolto("#ffffff", 0)); seme.position.y = -0.5; seme.frustumCulled = false; scena.add(seme);
+    { const g = new THREE.TetrahedronGeometry(0.0005), a = g.attributes; g.setAttribute("color", a.position); g.setAttribute("posL", a.position); g.setAttribute("norL", a.normal); const x = new THREE.Mesh(g, materiale("#ffffff", "passa")); x.position.y = -0.5; x.frustumCulled = false; scena.add(x); } this.lisciata = -1; this.lavoro = null;
     const lucida = new THREE.MeshPhongMaterial({ color: "#4fd8ff", emissive: "#1c7fb0", shininess: 120, specular: "#ffffff", transparent: true }); this.acqua = new THREE.InstancedMesh(new THREE.LatheGeometry(Array.from({ length: 13 }, (_, i) => { const a = i / 12 * Math.PI, y = -Math.cos(a); return new THREE.Vector2(Math.max(0.0001, Math.sin(a) * (y < 0 ? 1 + y * 0.42 : 1)), y < 0 ? y * 1.9 : y); }), 14), lucida, GOCCE); // gocce con la coda, che guardano dove vanno
     this.acqua.frustumCulled = false; this.acqua.visible = false; this.gocce = []; scena.add(this.acqua);
+  }
+  // LISCIA: tutto quello che c'è adesso diventa uniforme, in tre passate. Restituisce false se non c'è niente da lisciare
+  liscia() { if (this.lisciata >= 0) return false; const v = [...this.tratti.values()].filter((t) => !t.liscio && t.punti.length); if (!v.length) return false; for (const t of v) t.liscia(); this.lisciata = 0; LISCIO.value = 0; this.lavoro = null; return true; }
+  passata(dt) {
+    if (!this.lavoro) for (const t of this.tratti.values()) if (t.liscio && !t.steso && t.punti.length) { this.lavoro = stendi(this.tratti.values()); break; }
+    if (this.lavoro) { const fine = performance.now() + 3.5; do if (this.lavoro.next().done) { this.lavoro = null; break; } while (performance.now() < fine); }
+    if (this.lisciata < 0) return; this.lisciata += dt; LISCIO.value = LAPPATE.reduce((s, [a, b]) => s + dolce((this.lisciata - a) / (b - a)) / 3, 0);
+    if (this.lisciata < 2.6 || this.lavoro) return; for (const t of this.tratti.values()) if (t.passa) return t.arriva(); this.lisciata = -1; // alla fine si sistema un tratto per fotogramma
   }
   // acqua gettata da un punto della stanza: gli schizzi volano sul disegno, che si scioglie in circa un secondo
   sciogli(da) {
     this.finisciColata(); const box = this.ingombro(new THREE.Box3()), c = box.getCenter(new THREE.Vector3()), g = box.getSize(new THREE.Vector3());
-    for (const t of this.tratti.values()) { t.aggiorna(); t.mesh.material = sciolto(t.c, t.w); this.colate.push(t); } this.tratti.clear(); this.eta = -0.22; TEMPO.value = 0;
+    for (const t of this.tratti.values()) { t.aggiorna(); t.arriva(); t.mesh.material = sciolto(t.c, t.w); this.colate.push(t); } this.tratti.clear(); this.lavoro = null; this.eta = -0.22; TEMPO.value = 0;
     this.lancia(da, c, g);
   }
   // solo gli schizzi: serve anche per spegnere un incendio senza cancellare
@@ -171,14 +245,14 @@ export class Disegno {
   esplodi() {
     const c = this.scatola(new THREE.Box3()).getCenter(new THREE.Vector3());
     for (const t of this.tratti.values()) {
-      const m = t.punti[t.punti.length >> 1].clone(), v = m.clone().sub(c).add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.4, Math.random() - 0.5).multiplyScalar(0.3)).normalize().multiplyScalar(1 + Math.random()); v.addScaledVector(GIU.value, -1.2);
+      t.arriva(); const m = t.punti[t.punti.length >> 1].clone(), v = m.clone().sub(c).add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.4, Math.random() - 0.5).multiplyScalar(0.3)).normalize().multiplyScalar(1 + Math.random()); v.addScaledVector(GIU.value, -1.2);
       this.schegge.push({ mesh: t.mesh, geo: t.geo, m, v, via: new THREE.Vector3(), asse: new THREE.Vector3().randomDirection(), giri: 4 + Math.random() * 8, eta: 0 });
     }
     this.tratti.clear();
   }
   metti(t) { this.togli(t.id); this.tratti.set(t.id, t); this.gruppo.add(t.mesh); return t; }
   lega(t) { let u = null; for (const x of this.tratti.values()) if (x !== t && x.g === t.g) u = x; u?.unisci(t); } // se è la continuazione di un altro tratto, li salda
-  togli(id) { const t = this.tratti.get(id); if (!t) return; this.gruppo.remove(t.mesh); t.geo.dispose(); this.tratti.delete(id); return t; }
+  togli(id) { const t = this.tratti.get(id); if (!t) return; this.gruppo.remove(t.mesh); t.geo.dispose(); t.volta++; this.tratti.delete(id); return t; }
   vuota() { for (const id of [...this.tratti.keys()]) this.togli(id); this.poni(0, 0, 0, Q1.identity()); }
   // i tratti restano nelle loro coordinate: per girare il disegno si gira il gruppo che li contiene
   poni(x, y, z, q) { this.gruppo.position.set(x, y, z); if (q) this.gruppo.quaternion.copy(q); this.livella(); }
@@ -187,7 +261,7 @@ export class Disegno {
   ruota(centro, dq) { const g = this.gruppo; g.position.sub(centro).applyQuaternion(dq).add(centro); g.quaternion.premultiply(dq).normalize(); this.livella(); }
   gira(centro, a) { this.ruota(centro, new THREE.Quaternion().setFromAxisAngle(SU, a)); }
   aggiorna(dt = 0) {
-    for (const t of this.tratti.values()) t.aggiorna();
+    for (const t of this.tratti.values()) t.aggiorna(); this.passata(dt);
     if (this.acqua.visible) {
       this.eta += dt; TEMPO.value = Math.min(1, Math.max(0, this.eta)); const svanisce = 1 - Math.max(0, this.eta) ** 2, m = this.mq ??= new THREE.Matrix4(), q = this.qq ??= new THREE.Quaternion(), sc = this.sc ??= new THREE.Vector3(), dir = this.di ??= new THREE.Vector3();
       this.gocce.forEach((d, i) => { d.urto -= dt; if (d.urto < 0) { d.urto = 9; d.v.multiplyScalar(0.12).add(dir.randomDirection().multiplyScalar(1.1)); d.r *= 0.75; } d.v.y -= 4 * dt; d.p.addScaledVector(d.v, dt); const terra = d.p.y < 0.012; if (terra) { d.p.y = 0.01; d.v.set(0, 0, 0); }

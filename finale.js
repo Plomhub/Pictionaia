@@ -1,6 +1,6 @@
 // Il gran finale sulla TV: suspense, vincitori, fuochi d'artificio, piccioni sugli ultimi, premi speciali e galleria dei disegni.
 import * as THREE from "./three.min.js";
-import { Tratto } from "./tratti.js";
+import { Tratto, stendi } from "./tratti.js";
 import { creaPiccione } from "./effetti.js";
 import { COLORI, conArticolo } from "./squadre.js";
 import { ICONE } from "./opzioni.js";
@@ -171,7 +171,7 @@ export class Finale {
   apriGalleria() {
     this.quadriVivi = this.dati.galleria.filter((g) => g.tratti?.length).map((g) => {
       const gr = new THREE.Group(), dentro = new THREE.Group(), box = new THREE.Box3(), tt = g.tratti.map((d) => { const t = new Tratto(d); for (let i = 0; i + 2 < d.p.length; i += 3) t.aggiungi(d.p[i] / 1e4, d.p[i + 1] / 1e4, d.p[i + 2] / 1e4); t.aggiorna(); for (const p of t.punti) box.expandByPoint(p); dentro.add(t.mesh); return { t, n: t.geo.drawRange.count }; });
-      const c = box.getCenter(new THREE.Vector3()), R = Math.max(0.05, box.getSize(new THREE.Vector3()).length() / 2); dentro.position.copy(c).negate(); const giro = new THREE.Group(); giro.rotation.y = -(g.base || 0); giro.add(dentro); gr.add(giro); gr.scale.setScalar(1.95 / R); this.quadri.add(gr); return { g, gr, tt, tot: tt.reduce((a, x) => a + x.n, 0), giro };
+      const c = box.getCenter(new THREE.Vector3()), R = Math.max(0.05, box.getSize(new THREE.Vector3()).length() / 2); dentro.position.copy(c).negate(); const giro = new THREE.Group(); giro.rotation.y = -(g.base || 0); giro.add(dentro); gr.add(giro); gr.scale.setScalar(1.95 / R); this.quadri.add(gr); return { g, gr, tt, tot: tt.reduce((a, x) => a + x.n, 0), giro, lavoro: stendi(tt.map((x) => x.t)) };
     });
     if (!this.quadriVivi.length) { this.ritmo = 0.4; this.div.dataset.atto = "festa"; this.mezzo(""); this.poi(this.t + 14, () => { this.cannonata(); this.pioggia = 6; this.poi(this.t + 14, () => this.apriGalleria()); }); return; }
     this.ritmo = 0.22; this.div.dataset.atto = "galleria"; this.ora = -1; this.posto = 0; this.quadroNuovo();
@@ -182,6 +182,7 @@ export class Finale {
   }
   muoviGalleria(dt) {
     if (this.div.dataset.atto !== "galleria" || !this.quadriVivi) return; const n = this.quadriVivi.length; this.posto += (this.ora - this.posto) * (1 - Math.exp(-dt * 4)); const eta = this.t - this.daQuadro;
+    { const x = [this.quadriVivi[this.ora % n], ...this.quadriVivi].find((x) => x.lavoro), fine = performance.now() + 4; while (x?.lavoro && performance.now() < fine) if (x.lavoro.next().done) x.lavoro = null; } // i tratti lisciati restano lisci anche qui: si preparano un po' alla volta
     this.quadriVivi.forEach((x, i) => {
       let o = ((i - this.posto) % n + n) % n; if (o > n / 2) o -= n; const v = Math.abs(o); x.gr.visible = v < 1.9; x.gr.position.set(o * 5.4, 0.35, -3.4 * Math.min(1, v)); const qui = i === this.ora % n; x.gr.rotation.y = qui ? 0.75 * Math.sin(eta * 0.95) * dolce(eta / 2.6) : x.gr.rotation.y * Math.exp(-dt * 2);
       let resta = x.tot * (qui ? dolce(eta / 2.6) : 1); for (const { t, n: q } of x.tt) { const k = Math.min(q, Math.max(0, resta)); t.geo.setDrawRange(0, Math.floor(k / 6) * 6); resta -= q; }

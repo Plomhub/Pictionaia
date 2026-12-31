@@ -6,7 +6,7 @@ import { COLORI, conA } from "./squadre.js";
 import { chiediCodice } from "./gioco.js";
 import { VERSIONE, batticuore, DITO, TINTE, ORDINE, acceso } from "./opzioni.js";
 import { Musica } from "./musica.js";
-import { Effetti, spari, saetta, soffio, thwip, passetti, spruzzo, ladro, tuba, pernacchia, frulla, impazzisci, sporca } from "./effetti.js";
+import { Effetti, spari, saetta, soffio, thwip, passetti, spruzzo, slurp, ladro, tuba, pernacchia, frulla, impazzisci, sporca } from "./effetti.js";
 
 const NERO = 11; // ha un filo chiaro attorno, altrimenti sullo sfondo scuro non si vede
 const BORDO = 0.082; // altezza del bordo del barattolo; il pugno comincia circa 4,5 cm più sotto
@@ -212,6 +212,12 @@ export async function avvia(app, codice) {
   }
   function pulisci() { azzeraDispetti(); fineTratto(); disegno.vuota(); filo.invia({ t: "clr" }); }
   function cancellaTutto() { fineTratto(); const v = [...disegno.tratti.values()]; if (!v.length) return; v.forEach(togli); }
+  // il tasto LISCIA: toglie il segno del pennello da tutto quello che c'è adesso; i tratti nuovi restano normali finché non lo si ripreme
+  function lisciaTutto() {
+    if (disegno.lisciata >= 0 || !puoDisegnare()) return; fineTratto(); sospeso = null;
+    if (!disegno.liscia()) { tasti.niente(); annuncia(disegno.tratti.size ? "È già tutto liscio" : "Prima disegna qualcosa", 1800); return; }
+    filo.invia({ t: "liscia" }); slurp(audio, audio?.destination);
+  }
   // il tasto Ruota: un tocco accende e spegne la modalità, tenuto premuto raddrizza il disegno
   function cambiaRuota() { ruota = !ruota; if (ruota && !disegno.tratti.size) { ruota = false; tasti.niente(); annuncia("Prima disegna qualcosa", 1800); return; } tasti.ruota(ruota); if (!ruota) return; annuncia("Pizzica e muovi: il disegno gira", 2500, ""); }
   function raddrizza() { if (!disegno.tratti.size || fuga) return tasti.niente(); tasti.dritto(); fineTratto(); manico = null; dritta = { t: 0, da: disegno.gruppo.quaternion.clone(), c: disegno.gruppo.localToWorld(disegno.scatola(new THREE.Box3()).getCenter(new THREE.Vector3())) }; }
@@ -277,7 +283,7 @@ export async function avvia(app, codice) {
       p.forEach((q, i) => { if (i && passa(p[i - 1], q)) { const n = Math.ceil(q.distanceTo(p[i - 1]) / 0.004); for (let k = 1; k < n; k++) metti(p[i - 1].clone().lerp(q, k / n), i - 1 + k / n); } metti(q, i); });
       togli(t);
       for (const z of pezzi) {
-        if (z.p.length < 2) continue; const i = Math.floor(z.da), n = new Tratto({ id: seme + ++conta, g: t.g, c: t.c, w: t.w, k: (z.da > 0 || t.segue ? 1 : 0) | (z.a < p.length - 1 || t.prosegue ? 2 : 0), v: t.ritmo[i], o: t.inizio + t.arco[i] });
+        if (z.p.length < 2) continue; const i = Math.floor(z.da), n = new Tratto({ id: seme + ++conta, g: t.g, c: t.c, w: t.w, k: (z.da > 0 || t.segue ? 1 : 0) | (z.a < p.length - 1 || t.prosegue ? 2 : 0) | (t.liscio ? 4 : 0), v: t.ritmo[i], o: t.inizio + t.arco[i] });
         z.p.forEach((q) => n.aggiungi(q.x, q.y, q.z)); disegno.metti(n); filo.invia(n.dati());
       }
     }
@@ -511,7 +517,7 @@ export async function avvia(app, codice) {
   const conCancella = () => S?.O.cancella !== 0 || !aMani(); // con i controller il gesto dell'acqua non c'è: il bottone resta
   function disegnaTavolozza() {
     const p = tavolozza, sec = Math.ceil((S?.resta || 0) / 1000);
-    p.disegna([parola?.p, tempo(), tinta, spessore, gomma, S?.pausa, rete, S?.turno, !colore, bucato, regge, S?.rubati, S?.O.colori, S?.O.aiuti, performance.now() < sicuro, ruota, conCancella(), tieni ? Math.round(tieni.t * 30) + (tieni.fatto ? "f" : "") : ""].join(), () => {
+    p.disegna([parola?.p, tempo(), tinta, spessore, gomma, S?.pausa, rete, S?.turno, !colore, bucato, regge, S?.rubati, S?.O.colori, S?.O.aiuti, performance.now() < sicuro, ruota, conCancella(), disegno.lisciata >= 0, tieni ? Math.round(tieni.t * 30) + (tieni.fatto ? "f" : "") : ""].join(), () => {
       p.riquadro(0, 0, 640, 800, 48, COLORI[S.turno % S.O.n]); p.riquadro(8, 8, 624, 784, 41, "#3a2d5c");
       p.scritta(parola?.p ?? "", 320, 72, 72, "#fff1dc", 600, 580);
       p.scritta(rete !== "collegato" ? "TV scollegata" : S?.pausa ? "In pausa" : bucato && aiuti() ? (regge ? "Buco! Tappalo con l'indice" : "Buco! Chiudi la mano e tappalo") : !colore && aiuti() ? (regge ? "Colore finito: intingi l'indice!" : "Colore finito: chiudi la mano!") : `${tempo()}  ·  ${parola?.punti ?? 0} ${parola?.punti === 1 ? "punto" : "punti"}`, 320, 145, 40, sec <= 10 || (aiuti() && (!colore || bucato)) ? "#ffd23f" : "#cfc3ea", 500);
@@ -530,10 +536,11 @@ export async function avvia(app, codice) {
       });
       const b = (id, s, x, y, w, f, on) => { const su = (id === "g" ? tocca : p.tasto.bind(p))(id, x, y, w, 104, f); p.riquadro(x, y, w, 104, 30, on ? "#fff1dc" : su ? "#7c69ad" : "#54447f"); p.scritta(s, x + w / 2, y + 54, 40, on ? "#1f1733" : "#fff1dc", 600, w - 24); };
       b("g", "Gomma", 382, 412, 218, () => { gomma = !gomma; tasti.clic(gomma); }, gomma); p.x.globalAlpha = 1;
-      { const su = p.tasto("r", 40, 530, 560, 104, () => { tieni = { t: 0, fatto: false }; }), k = tieni ? Math.min(1, Math.max(0, tieni.t - 0.12) / (PIENO - 0.12)) : 0, scuro = ruota ? "#1f1733" : "#fff1dc";
-        p.riquadro(40, 530, 560, 104, 30, ruota ? "#fff1dc" : su ? "#7c69ad" : "#54447f");
-        if (k > 0) { p.x.save(); p.x.beginPath(); p.x.roundRect(40, 530, 560, 104, 30); p.x.clip(); p.x.fillStyle = "#ffbc2b"; p.x.fillRect(40, 530, 560 * k, 104); p.x.restore(); }
-        p.scritta(ruota ? "Rotazione accesa" : "Ruota", 320, 568, 40, k > 0.5 ? "#1f1733" : scuro, 600, 520); p.scritta(tieni?.fatto ? "Raddrizzato" : "tieni premuto per raddrizzare", 320, 608, 26, k > 0.5 || ruota ? "#1f1733" : "#cfc3ea", 500, 520); }
+      { const su = p.tasto("r", 40, 530, 332, 104, () => { tieni = { t: 0, fatto: false }; }), k = tieni ? Math.min(1, Math.max(0, tieni.t - 0.12) / (PIENO - 0.12)) : 0, scuro = ruota ? "#1f1733" : "#fff1dc";
+        p.riquadro(40, 530, 332, 104, 30, ruota ? "#fff1dc" : su ? "#7c69ad" : "#54447f");
+        if (k > 0) { p.x.save(); p.x.beginPath(); p.x.roundRect(40, 530, 332, 104, 30); p.x.clip(); p.x.fillStyle = "#ffbc2b"; p.x.fillRect(40, 530, 332 * k, 104); p.x.restore(); }
+        p.scritta(ruota ? "Rotazione accesa" : "Ruota", 206, 568, 40, k > 0.5 ? "#1f1733" : scuro, 600, 306); p.scritta(tieni?.fatto ? "Raddrizzato" : "tieni premuto: raddrizza", 206, 608, 26, k > 0.5 || ruota ? "#1f1733" : "#cfc3ea", 500, 306); }
+      b("l", "LISCIA", 382, 530, 218, lisciaTutto, disegno.lisciata >= 0);
       if (conCancella()) b("x", performance.now() < sicuro ? "Sicuro?" : "Cancella tutto", 40, 648, 332, () => { if (performance.now() < sicuro) { sicuro = 0; tasti.cancella(); cancellaTutto(); } else { sicuro = performance.now() + 2500; tasti.sicuro(); } }, performance.now() < sicuro);
       b("m", "Mano", conCancella() ? 382 : 40, 648, conCancella() ? 218 : 560, () => { destra = destra === "right" ? "left" : "right"; salva("mancino", destra === "left"); tasti.mano(); });
     });
