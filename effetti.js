@@ -53,9 +53,9 @@ export function suonaDati(audio, uscita, nome, crea, vol = 1, quando = 0) {
 export const verso = (audio, uscita, quanti = 3, vol = 0.55) => { suonaDati(audio, uscita, "ali", ali, vol * 0.8); for (let i = 0; i < Math.min(3, quanti); i++) suonaDati(audio, uscita, "tubare", tubare, vol * (1 - i * 0.22), 0.25 + i * amb(0.55, 0.9)); };
 // I suoni registrati: si scaricano subito, si preparano al primo uso. Se un file manca si sente quello costruito qui sopra
 const REG = Object.fromEntries(["guano-schizzo", "guano-cola", "pistola-1", "pistola-2", "pistola-3", "pistola-4", "fulmine", "ladro-colori", "ladro-tutto", "piccione-1", "piccione-2", "piccione-3", "ali", "acqua", "colori", "slurp", "fuga", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => "intingi-" + n)].map((n) => [n, { file: fetch(new URL(n + ".mp3" + new URL(import.meta.url).search, import.meta.url)).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null) }]));
-async function registrato(audio, uscita, nome, { vol = 1, quando = 0, tono = 1, riserva, coda = 0.06, viva = () => true } = {}) {
+async function registrato(audio, uscita, nome, { vol = 1, quando = 0, tono = 1, riserva, coda = 0.06, giro = false, viva = () => true } = {}) {
   if (audio?.state !== "running") return; const r = REG[nome], t = audio.currentTime + quando; r.pronto ??= r.file.then((x) => x && audio.decodeAudioData(x)).catch(() => null); const b = await r.pronto; if (!viva()) return; if (!b) return riserva?.();
-  const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = b; s.playbackRate.value = tono; g.gain.value = vol; s.connect(g).connect(uscita); s.start(Math.max(t, audio.currentTime)); return { ferma: () => { try { g.gain.setTargetAtTime(0, audio.currentTime, coda); s.stop(audio.currentTime + 0.1 + coda * 5); } catch {} } };
+  const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = b; s.playbackRate.value = tono; s.loop = giro; g.gain.value = vol; s.connect(g).connect(uscita); s.start(Math.max(t, audio.currentTime)); let zitto = false; return { pausa: (si) => { if (si === zitto) return; zitto = si; const o = audio.currentTime, v = s.playbackRate; v.cancelScheduledValues(o); v.setValueAtTime(si ? 0 : tono, si ? o + 0.4 : o); g.gain.cancelScheduledValues(o); g.gain.setTargetAtTime(si ? 0 : vol, o, 0.08); }, ferma: () => { try { g.gain.setTargetAtTime(0, audio.currentTime, coda); s.stop(audio.currentTime + 0.1 + coda * 5); } catch {} } };
 }
 // lo sparo: uno dei quattro a caso, mai lo stesso due volte di fila. Restituisce quale, così TV e visore fanno sentire lo stesso
 let ultimoSparo = 0;
@@ -75,8 +75,8 @@ export function tuba(audio, uscita, vol = 1, quale, quando = 0) { let n = quale 
 const ALI = new Map();
 export const frulla = (audio, uscita, i, vol) => tieniVivo(audio, uscita, i, vol, "ali", true);
 export const impazzisci = (audio, uscita, vol = 0.8) => tieniVivo(audio, uscita, "colori", vol, "colori"); // si ripete finché il colore è impazzito
-// la fuga del disegno: il motivo parte con il canchero e suona tutto, anche se il disegno viene ripreso prima (le dissolvenze sono nel file). Si ferma solo se finisce la parola
-export function insegui(audio, uscita, vol = 0.8) { let viva = true; const c = registrato(audio, uscita, "fuga", { vol, coda: 0.2, viva: () => viva }); return { ferma: () => { viva = false; c.then((x) => x?.ferma()); } }; }
+// la fuga del disegno: il motivo parte con il canchero, ricomincia da capo se serve (le dissolvenze sono nel file) e sfuma quando il disegno è di nuovo al suo posto o finisce la parola. In pausa tace e poi riprende da lì
+export function insegui(audio, uscita, vol = 0.8) { let viva = true; const c = registrato(audio, uscita, "fuga", { vol, coda: 0.2, giro: true, viva: () => viva }); let zitto = false; return { pausa: (si) => { si = !!si; if (si === zitto) return; zitto = si; c.then((x) => x?.pausa(si)); }, ferma: () => { viva = false; c.then((x) => x?.ferma()); } }; }
 function tieniVivo(audio, uscita, i, vol, nome, vario) {
   if (audio?.state !== "running") return; const r = REG[nome]; r.pronto ??= r.file.then((x) => x && audio.decodeAudioData(x)).then((b) => r.buf = b).catch(() => null); if (!r.buf) return;
   const t = audio.currentTime; let a = ALI.get(i);

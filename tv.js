@@ -184,7 +184,7 @@ export function avvia(app) {
       const p = effetti.piccioni[m.i | 0]; p.position.fromArray(m.p); p.rotation.y = m.y; p.battito = m.f === 1 ? 0 : 1; if (m.f === 3) { effetti.scoppia(v3.fromArray(m.p)); colpi.sparo(); } p.visible = m.f < 3; if (m.a) frulla(audio, uscita, m.i | 0, m.a); if (m.c) tuba(audio, uscita, 0.8, m.c); return;
     }
     if (m.t === "pew") return void spari(audio, uscita, 0.9, m.n);
-    if (m.t === "gambe") { effetti.corri(m.d); if (!m.d) fermaCam = false; else fermaCam = true; return; }
+    if (m.t === "gambe") { effetti.corri(m.d); if (!m.d) { fermaCam = false; zittisci(); } else fermaCam = true; return; }
     if (m.t === "tela") { if (m.da) { if (!effetti.filo.visible) thwip(audio, uscita); effetti.tessi(v3.fromArray(m.da).clone(), new THREE.Vector3().fromArray(m.a), m.k, m.r); } else effetti.tessi(null); return;
     }
     if (m.t === "cacca") { if (!effetti.sporco.k && m.k) colpi.plop(); if (!m.k) { colata?.ferma(); colata = null; } effetti.sporco.k = m.k; effetti.sporco.a = m.a; return; }
@@ -217,6 +217,7 @@ export function avvia(app) {
     const mm = S.O.mezzanotte ? mancaMezzanotte() : Infinity; if (mm <= 60000 && modo !== "capodanno" && saltato !== new Date().getFullYear() + 1) avviaCapodanno(mm);
     const cs = capo?.fase === "conta" ? Math.max(0, Math.ceil((capoFine - ora) / 1000)) : mm <= 900000 ? Math.ceil(mm / 1000) : -1; if (cs !== capoSec) { capoSec = cs; if (capo?.fase === "conta") { capo.resta = cs; if (cs) stato(); } else if (cs >= 0) disegnaSopra(); }
     if (capo?.fase === "auguri" && ora - capoFine > 180000) { fineCapodanno(); stato(); }
+    if (corsa) S.attivi.fuga ? corsa.pausa(S.pausa) : zittisci();
     if (S.fase !== "gioco" || !S.iniziato || S.pausa) return;
     S.resta = Math.max(0, S.resta - dt); if (S.punti != null) S.trascorso += dt; if (S.attivi.colore > 0) impazzisci(audio, uscita);
     let cambia = false; for (const k in S.attivi) if ((S.attivi[k] -= dt) <= 0) { delete S.attivi[k]; cambia = true; }
