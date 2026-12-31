@@ -6,7 +6,7 @@ import { Disegno, stanza } from "./tratti.js";
 import { COLORI, NOMI, conA, conArticolo } from "./squadre.js";
 import { VERSIONE, DISPETTI, ICONE, TINTE, acceso, batticuore, ripulisci } from "./opzioni.js";
 import { Attrezzo } from "./pennello.js";
-import { Effetti, spari, saetta, thwip, passetti, spruzzo, slurp, ladro, tuba, frulla, impazzisci, schizzo, sporca } from "./effetti.js";
+import { Effetti, spari, saetta, thwip, insegui, spruzzo, slurp, ladro, tuba, frulla, impazzisci, schizzo, sporca } from "./effetti.js";
 import { Musica, SCELTE } from "./musica.js";
 import { Finale, calcolaPremi, esempio } from "./finale.js";
 
@@ -46,10 +46,11 @@ export function avvia(app) {
     if (audio?.state !== "running") return; const t = audio.currentTime + quando, b = audio.createBuffer(1, Math.ceil(audio.sampleRate * dura), audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const n = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); n.buffer = b; f.type = tipo; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dura); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dura); n.connect(f).connect(g).connect(uscita); n.start(t);
   };
-  let colata = null; // la colata di guano in corso
+  let colata = null, corsa = null; // la colata di guano e il motivo della fuga in corso
+  const zittisci = () => { corsa?.ferma(); corsa = null; };
   const colpi = { colore: () => {} /* suona di continuo, vedi più sotto */, buco: () => [600, 480, 380, 300].forEach((f, i) => nota(f, i * 0.12, 0.12, 0.16, "sine")), furto: () => ladro(audio, uscita, false, () => [300, 340, 300, 250].forEach((f, i) => nota(f, i * 0.14, 0.12, 0.16, "square"))),
     furtotutto: () => ladro(audio, uscita, true, () => [300, 340, 300, 250, 180].forEach((f, i) => nota(f, i * 0.14, 0.16, 0.16, "square"))), piccione: () => {} /* tubano man mano che compaiono: lo dice il visore */,
-    incendio: () => { rumore(1.2, 0.35, 500, 1600); for (let i = 0; i < 9; i++) rumore(0.05, 0.3, 2500, 1500, 0.2 + Math.random() * 1.2); }, fulmine: () => saetta(audio, uscita), fuga: () => { [500, 700, 950].forEach((f, i) => nota(f, i * 0.07, 0.08)); passetti(audio, uscita, 0.6); }, sparo: () => [900, 1200, 1500].forEach((f, i) => nota(f, 0.12 + i * 0.05, 0.07, 0.08)), plop: () => { colata?.ferma(); colata = sporca(audio, uscita); } };
+    incendio: () => { rumore(1.2, 0.35, 500, 1600); for (let i = 0; i < 9; i++) rumore(0.05, 0.3, 2500, 1500, 0.2 + Math.random() * 1.2); }, fulmine: () => saetta(audio, uscita), fuga: () => { zittisci(); corsa = insegui(audio, uscita); }, sparo: () => [900, 1200, 1500].forEach((f, i) => nota(f, 0.12 + i * 0.05, 0.07, 0.08)), plop: () => { colata?.ferma(); colata = sporca(audio, uscita); } };
   const suoni = { ok: () => [523, 659, 784, 1047].forEach((f, i) => nota(f, i * 0.09, 0.3)), passa: () => [330, 262].forEach((f, i) => nota(f, i * 0.13, 0.25)),
     tic: () => nota(880, 0, 0.07, 0.1), fine: () => [392, 330, 262, 196].forEach((f, i) => nota(f, i * 0.16, 0.45)), via: () => [440, 660].forEach((f, i) => nota(f, i * 0.12, 0.2)) };
 
@@ -91,7 +92,7 @@ export function avvia(app) {
   const mostraLampo = (html, c) => { lampo.innerHTML = html; lampo.style.setProperty("--c", c); lampo.classList.remove("vai"); void lampo.offsetWidth; lampo.classList.add("vai"); };
 
   const centro = new Centro({
-    cambio: (c) => { if (c?.ruolo === "visore") { disegno.vuota(); effetti.pulisci(); rotazione.azzera(); } stato(); },
+    cambio: (c) => { if (c?.ruolo === "visore") { disegno.vuota(); effetti.pulisci(); zittisci(); rotazione.azzera(); } stato(); },
     messaggio: (m, c) => {
       if (c.ruolo === "visore") daVisore(m); else if (m.t === "cmd") { if (["vista", "dispetto"].includes(m.c) || giocatori[c.chi]?.org) comando(m, c.chi); } // il resto spetta all'organizzatore
       else if (m.t === "ciao" && m.id && m.nome) { c.chi = String(m.id); giocatori[c.chi] = { nome: String(m.nome).slice(0, 14), squadra: Math.min(3, Math.max(0, m.squadra | 0)), org: !!m.org }; salva("giocatoriTV", giocatori); stato(); }
@@ -132,7 +133,7 @@ export function avvia(app) {
     const n = S.parole.length, s = S.squadre[sq()], O = S.O; S.parole.push({ punti: S.punti, ok, parola: null });
     archivio.g.push({ turno: S.turno, n, sq: sq(), ok, tempo: Math.max(1, Math.round(S.trascorso / 1000)), parola: null, base: Math.round(vista.base * 100) / 100, tratti: [...disegno.tratti.values()].map((t) => t.dati()) }); if (archivio.g.length > 60) archivio.g.shift(); conserva();
     if (ok) { s.punti += S.punti; s.monete += O.guadagno; }
-    Object.assign(S, { punti: null, attivi: {}, rubati: [], fulmine: false, usati: {}, trascorso: 0, ultimo: null, motivo }); effetti.pulisci(); colata?.ferma(); colata = null; fermaCam = false; centro.invia({ t: "chiusa", n, motivo }, "visore");
+    Object.assign(S, { punti: null, attivi: {}, rubati: [], fulmine: false, usati: {}, trascorso: 0, ultimo: null, motivo }); effetti.pulisci(); zittisci(); colata?.ferma(); colata = null; fermaCam = false; centro.invia({ t: "chiusa", n, motivo }, "visore");
     if (O.parole) { S.iniziato = false; S.resta = O.durata * 1000; }
     if (O.parole ? S.parole.length >= O.parole : motivo === "tempo") { S.fase = "esito"; S.iniziato = S.pausa = false; }
   }
@@ -160,7 +161,7 @@ export function avvia(app) {
     }
     else if (c === "punto" || c === "moneta") { const s = S.squadre[m.i], k = c === "punto" ? "punti" : "monete"; if (s) s[k] = Math.max(0, s[k] + (m.d > 0 ? 1 : -1)); }
     else if (c === "ricentra") return centro.invia({ t: "ricentra" }, "visore");
-    else if (c === "nuova") { S = nuova(S); archivio = vuoto(); conserva(); disegno.vuota(); effetti.pulisci(); rotazione.azzera(); }
+    else if (c === "nuova") { S = nuova(S); archivio = vuoto(); conserva(); disegno.vuota(); effetti.pulisci(); zittisci(); rotazione.azzera(); }
     stato();
   }
   // il cerchio del dito medio: k è quanto resta (1-0), h quanto manca al colpo; null lo toglie
@@ -202,7 +203,7 @@ export function avvia(app) {
     }
     if (m.t === "pronto" && S.fase === "pronto" && !S.pausa) Object.assign(S, { fase: "gioco", iniziato: false, pausa: false, resta: S.O.durata * 1000, punti: null, parole: [], usati: {}, attivi: {}, rubati: [], fulmine: false, ultimo: null });
     else if (m.t === "scelta" && S.fase === "gioco" && S.punti == null) { S.punti = S.O["p" + (m.i | 0)] ?? 1; S.trascorso = 0; if (!S.iniziato) { S.iniziato = true; S.resta = S.O.durata * 1000; ultimo = Date.now(); ticPrima = 99; suoni.via(); } }
-    else if (m.t === "persa" && S.fase === "gioco") { Object.assign(S, { punti: null, attivi: {}, rubati: [], fulmine: false }); effetti.pulisci(); if (S.O.parole) S.iniziato = false; }
+    else if (m.t === "persa" && S.fase === "gioco") { Object.assign(S, { punti: null, attivi: {}, rubati: [], fulmine: false }); effetti.pulisci(); zittisci(); if (S.O.parole) S.iniziato = false; }
     else if (m.t === "finito") delete S.attivi[m.id];
     else if (m.t === "verdetto" && S.punti != null && S.O.pollici) { chiudiParola(m.ok); (m.ok ? suoni.ok : suoni.passa)(); }
     else if (m.t === "rivela" && S.parole[m.n]) {

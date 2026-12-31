@@ -52,19 +52,19 @@ export function suonaDati(audio, uscita, nome, crea, vol = 1, quando = 0) {
 }
 export const verso = (audio, uscita, quanti = 3, vol = 0.55) => { suonaDati(audio, uscita, "ali", ali, vol * 0.8); for (let i = 0; i < Math.min(3, quanti); i++) suonaDati(audio, uscita, "tubare", tubare, vol * (1 - i * 0.22), 0.25 + i * amb(0.55, 0.9)); };
 // I suoni registrati: si scaricano subito, si preparano al primo uso. Se un file manca si sente quello costruito qui sopra
-const REG = Object.fromEntries(["guano-schizzo", "guano-cola", "pistola-1", "pistola-2", "pistola-3", "pistola-4", "fulmine", "ladro-colori", "ladro-tutto", "piccione-1", "piccione-2", "piccione-3", "ali", "acqua", "colori", "slurp", ...[1, 2, 3, 4, 5, 6].map((n) => "intingi-" + n)].map((n) => [n, { file: fetch(new URL(n + ".mp3" + new URL(import.meta.url).search, import.meta.url)).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null) }]));
-async function registrato(audio, uscita, nome, { vol = 1, quando = 0, tono = 1, riserva, viva = () => true } = {}) {
+const REG = Object.fromEntries(["guano-schizzo", "guano-cola", "pistola-1", "pistola-2", "pistola-3", "pistola-4", "fulmine", "ladro-colori", "ladro-tutto", "piccione-1", "piccione-2", "piccione-3", "ali", "acqua", "colori", "slurp", "fuga", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => "intingi-" + n)].map((n) => [n, { file: fetch(new URL(n + ".mp3" + new URL(import.meta.url).search, import.meta.url)).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null) }]));
+async function registrato(audio, uscita, nome, { vol = 1, quando = 0, tono = 1, riserva, coda = 0.06, viva = () => true } = {}) {
   if (audio?.state !== "running") return; const r = REG[nome], t = audio.currentTime + quando; r.pronto ??= r.file.then((x) => x && audio.decodeAudioData(x)).catch(() => null); const b = await r.pronto; if (!viva()) return; if (!b) return riserva?.();
-  const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = b; s.playbackRate.value = tono; g.gain.value = vol; s.connect(g).connect(uscita); s.start(Math.max(t, audio.currentTime)); return { ferma: () => { try { g.gain.setTargetAtTime(0, audio.currentTime, 0.06); s.stop(audio.currentTime + 0.4); } catch {} } };
+  const s = audio.createBufferSource(), g = audio.createGain(); s.buffer = b; s.playbackRate.value = tono; g.gain.value = vol; s.connect(g).connect(uscita); s.start(Math.max(t, audio.currentTime)); return { ferma: () => { try { g.gain.setTargetAtTime(0, audio.currentTime, coda); s.stop(audio.currentTime + 0.1 + coda * 5); } catch {} } };
 }
 // lo sparo: uno dei quattro a caso, mai lo stesso due volte di fila. Restituisce quale, così TV e visore fanno sentire lo stesso
 let ultimoSparo = 0;
 export function spari(audio, uscita, vol = 1, quale) { let n = quale | 0; if (n < 1 || n > 4) { do n = 1 + Math.floor(Math.random() * 4); while (n === ultimoSparo); } ultimoSparo = n; registrato(audio, uscita, "pistola-" + n, { vol, riserva: () => pew(audio, uscita, 0.5) }); return n; }
 export const saetta = (audio, uscita, vol = 1) => registrato(audio, uscita, "fulmine", { vol, riserva: () => tuono(audio, uscita) });
 export const spruzzo = (audio, uscita, riserva) => registrato(audio, uscita, "acqua", { tono: amb(0.95, 1.06), riserva });
-// il pennello intinto nel colore: uno dei sei a caso, mai lo stesso due volte di fila
+// il pennello intinto nel colore: uno dei nove a caso, mai lo stesso due volte di fila
 let ultimoIntinto = 0;
-export function intingi(audio, uscita, riserva) { let n; do n = 1 + Math.floor(Math.random() * 6); while (n === ultimoIntinto); ultimoIntinto = n; registrato(audio, uscita, "intingi-" + n, { riserva }); }
+export function intingi(audio, uscita, riserva) { let n; do n = 1 + Math.floor(Math.random() * 9); while (n === ultimoIntinto); ultimoIntinto = n; registrato(audio, uscita, "intingi-" + n, { riserva }); }
 // LISCIA: tre leccate, a tempo con il disegno che diventa liscio (LAPPATE in tratti.js)
 export const slurp = (audio, uscita, vol = 1) => registrato(audio, uscita, "slurp", { vol, riserva: () => [0.1, 1.1, 2.1].forEach((t) => setTimeout(() => soffio(audio, uscita, 0.35, 0.35, 500, 2600), t * 1000)) });
 export const ladro = (audio, uscita, tutto, riserva) => registrato(audio, uscita, tutto ? "ladro-tutto" : "ladro-colori", { riserva });
@@ -75,6 +75,8 @@ export function tuba(audio, uscita, vol = 1, quale, quando = 0) { let n = quale 
 const ALI = new Map();
 export const frulla = (audio, uscita, i, vol) => tieniVivo(audio, uscita, i, vol, "ali", true);
 export const impazzisci = (audio, uscita, vol = 0.8) => tieniVivo(audio, uscita, "colori", vol, "colori"); // si ripete finché il colore è impazzito
+// la fuga del disegno: il motivo parte con il canchero e suona tutto, anche se il disegno viene ripreso prima (le dissolvenze sono nel file). Si ferma solo se finisce la parola
+export function insegui(audio, uscita, vol = 0.8) { let viva = true; const c = registrato(audio, uscita, "fuga", { vol, coda: 0.2, viva: () => viva }); return { ferma: () => { viva = false; c.then((x) => x?.ferma()); } }; }
 function tieniVivo(audio, uscita, i, vol, nome, vario) {
   if (audio?.state !== "running") return; const r = REG[nome]; r.pronto ??= r.file.then((x) => x && audio.decodeAudioData(x)).then((b) => r.buf = b).catch(() => null); if (!r.buf) return;
   const t = audio.currentTime; let a = ALI.get(i);
@@ -104,7 +106,6 @@ export const pernacchia = (audio, uscita) => {
   o.connect(trem).connect(f).connect(g).connect(uscita); o.start(t); l.start(t); o.stop(t + 1); l.stop(t + 1);
 };
 export const thwip = (audio, uscita, vol = 0.6) => { soffio(audio, uscita, 0.09, vol, 900, 5200); soffio(audio, uscita, 0.2, vol * 0.6, 5200, 1800, 0.08); };
-export const passetti = (audio, uscita, vol = 0.4) => { for (let i = 0; i < 12; i++) soffio(audio, uscita, 0.035, vol * (1 - i / 14), i % 2 ? 900 : 650, 300, 0.75 + i * 0.09); };
 
 // ragnatela: raggi e anelli, disegnata nel piano XY con raggio 1
 function creaTela() {
