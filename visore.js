@@ -1,10 +1,11 @@
 // La pagina del visore: qui si disegna.
 import * as THREE from "./three.min.js";
 import { Filo, leggi, salva } from "./rete.js";
-import { Disegno, Tratto, MAX_PUNTI, mm, stanza } from "./tratti.js";
+import { Disegno, creaTratto, MAX_PUNTI, mm, stanza } from "./tratti.js";
+import { Fave, girato } from "./foglio.js";
 import { COLORI, conA } from "./squadre.js";
 import { chiediCodice } from "./gioco.js";
-import { VERSIONE, batticuore, DITO, TINTE, ORDINE, acceso } from "./opzioni.js";
+import { VERSIONE, batticuore, DITO, TINTE, ORDINE, acceso, restante } from "./opzioni.js";
 import { Musica } from "./musica.js";
 import { Effetti, spari, saetta, soffio, thwip, insegui, spruzzo, slurp, intingi, ladro, tuba, pernacchia, frulla, impazzisci, sporca } from "./effetti.js";
 
@@ -80,18 +81,19 @@ export async function avvia(app, codice) {
 
   const testa = new THREE.Vector3(), testaQ = new THREE.Quaternion();
 
-  let audio, musica = null, cambioFase = 0, fatto = 0;
+  let audio, sfx = null, musica = null, posaF = false; const piano = () => !!S?.foglio; // sfx: l'uscita degli effetti dei cancheri, che si possono spegnere; piano: si disegna sul foglio
+  let cambioFase = 0, fatto = 0;
   // --- partita ---
   let S = null, capo = "", vecchia = false, ricevuto = 0, battito = -1, parola = null, offerta = null, chiuse = [], posa = true;
   const filo = new Filo(codice, "visore", {
-    stato: (s) => { rete = s; pagina(); if (s !== "collegato") seguiMusica(null); if (s === "collegato") { filo.invia({ t: "clr" }); for (const t of disegno.tratti.values()) filo.invia(t.dati()); inviaRotazione(); } },
+    stato: (s) => { rete = s; pagina(); if (s !== "collegato") seguiMusica(null); if (s === "collegato") { filo.invia({ t: "clr" }); for (const t of disegno.tratti.values()) filo.invia(t.dati()); inviaRotazione(); if (disegno.foglio.buchi.length) filo.invia({ t: "buchi", b: disegno.foglio.buchi, zitto: 1 }); } },
     messaggio: (m) => {
-      if (m.t === "ricentra") posa = true;
+      if (m.t === "ricentra") posa = posaF = true;
       else if (m.t === "dispetto") subisci(m);
       else if (m.t === "chiusa") { (tasti[m.motivo] || tasti.passa)();
         filo.invia({ t: "rivela", n: m.n, parola: parola?.p ?? "?" }); parola = null; offerta = null; pulisci();
       } else if (m.t === "stato") {
-        const prima = S; S = m.S; seguiMusica(m.musica); if (prima?.fase !== S.fase) cambioFase = performance.now(); if ((m.capodanno?.fase || "") !== capo) { capo = m.capodanno?.fase || ""; if (capo) annuncia(capo === "conta" ? "È quasi mezzanotte! Togliti il visore" : `Buon ${m.capodanno.anno}!`, 9000); } if (vecchia !== (m.ver !== VERSIONE)) { vecchia = !vecchia; pagina(); } ricevuto = performance.now(); tingi(["pronto", "gioco", "esito"].includes(S.fase) ? COLORI[S.turno % S.O.n] : null);
+        const prima = S; S = m.S; seguiMusica(m.musica); seguiSuoni(); if (prima?.fase !== S.fase) cambioFase = performance.now(); if ((m.capodanno?.fase || "") !== capo) { capo = m.capodanno?.fase || ""; if (capo) annuncia(capo === "conta" ? "È quasi mezzanotte! Togliti il visore" : `Buon ${m.capodanno.anno}!`, 9000); } if (vecchia !== (m.ver !== VERSIONE)) { vecchia = !vecchia; pagina(); } ricevuto = performance.now(); tingi(["pronto", "gioco", "esito"].includes(S.fase) ? COLORI[S.turno % S.O.n] : null);
         if (S.fase !== "gioco") { offerta = null; if (S.fase !== "esito") parola = null; fineTratto(); if (S.fase === "pronto" || S.fase === "attesa") if (disegno.tratti.size) pulisci(); }
         else if (S.punti != null && !parola) filo.invia({ t: "persa" });
         else if (S.punti == null && !parola && !offerta) offerta = pesca();
@@ -106,22 +108,23 @@ export async function avvia(app, codice) {
   diversa = () => vecchia;
   // la musica segue quella della TV, ma solo mentre si è in VR
   let brano = null, inVR = false; function seguiMusica(b = brano) { brano = b; if (!musica) return; if (S) musica.volume(S.O.musicaVolume / 10); musica.suona(inVR && b ? b.n : null, b?.t); }
+  const seguiSuoni = () => { if (sfx) sfx.gain.value = S?.O.effettiVisore === 0 ? 0 : 1; };
   function scegli(i) {
     if (!offerta || S?.punti != null || S?.pausa || !filo.aperto) return; parola = { p: offerta[i], punti: S.O["p" + i] }; offerta = null; tasti.parola(); if (!S.parole?.length && S.O.pollici && aiuti() && aMani()) annuncia(POLLICI, 6000); // il promemoria, alla prima parola di ogni turno
-    posa = true; colore = 1; ruota = false; // boccetta piena a ogni parola
+    posa = posaF = true; colore = 1; ruota = false; if (piano() && !tinta && libero(restante(S))) cambiaTinta(restante(S)); else if (!piano() && eraFoglio && tinta === NERO) cambiaTinta(0); eraFoglio = piano(); // boccetta piena a ogni parola
     salva("usate", [...new Set([...(leggi("usate") || []), parola.p])]);
     filo.invia({ t: "scelta", i });
   }
 
   // --- strumenti ---
   let regge = true, ruota = false, manico = null, dritta = null, tieni = null; // modalità rotazione, presa in corso, raddrizzamento in corso, dito che tiene premuto il tasto
-  let sicuro = 0, tinta = 0, spessore = 1, gomma = false, destra = leggi("mancino") ? "left" : "right", attivo = null, colore = 1, coloreVisto = 1, conta = 0, coda = [];
+  let sicuro = 0, eraFoglio = false, tinta = 0, spessore = 1, gomma = false, destra = leggi("mancino") ? "left" : "right", attivo = null, colore = 1, coloreVisto = 1, conta = 0, coda = [];
   const seme = Math.random().toString(36).slice(2, 6), liscia = new THREE.Vector3();
   const puoDisegnare = () => S?.fase === "gioco" && !!parola && !S.pausa;
-  function nuovoTratto(g) { const t = new Tratto({ id: seme + ++conta, g: g ?? seme + conta, c: TINTE[tinta], w: SPESSORI[spessore] }); disegno.metti(t); return t; }
-  function suono(da, a, dura, vol = 0.2) {
+  function nuovoTratto(g) { const t = creaTratto({ f: piano() ? 1 : 0, id: seme + ++conta, g: g ?? seme + conta, c: TINTE[tinta], w: SPESSORI[spessore] }); disegno.metti(t); return t; }
+  function suono(da, a, dura, vol = 0.2, dove = audio?.destination) {
     if (audio?.state !== "running") return; const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
-    o.frequency.setValueAtTime(da, t); o.frequency.exponentialRampToValueAtTime(a, t + dura); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dura); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dura);
+    o.frequency.setValueAtTime(da, t); o.frequency.exponentialRampToValueAtTime(a, t + dura); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dura); o.connect(g).connect(dove); o.start(t); o.stop(t + dura);
   }
   const finito = () => suono(220, 110, 0.25);
   // la conferma sonora dei pulsanti: con le dita non c'è vibrazione, quindi si deve sentire
@@ -170,7 +173,7 @@ export async function avvia(app, codice) {
     if (attivo) { const u = attivo.punti.at(-1), g = attivo.g; spedisci(); attivo = nuovoTratto(g); attivo.aggiungi(u.x, u.y, u.z); disegno.lega(attivo); filo.invia(attivo.dati()); }
   }
   // --- dispetti ---
-  const effetti = new Effetti(scena, disegno.gruppo), libero = (i) => acceso(S?.O, i) && !(S?.rubati || []).includes(i), finitoDispetto = (id) => filo.invia({ t: "finito", id });
+  const effetti = new Effetti(scena, disegno.gruppo), fave = new Fave(scena), libero = (i) => i === restante(S) || (acceso(S?.O, i) && !(S?.rubati || []).includes(i)), finitoDispetto = (id) => filo.invia({ t: "finito", id });
   let fulmine = 0, bucato = false, fuochi = null, grazia = 0, stormo = [], zitti = 0, fuga = null, corsa = null, cacca = null, gesto = null, giro = null, mosso = false, colpoPistola = { max: 0, pronto: false, mira: 0 }, avvisoT = "", avvisoFino = 0;
   const annuncia = (t, ms = 3500, breve = t) => { avvisoT = S?.O.aiuti === 0 ? breve : t; avvisoFino = performance.now() + ms; };
   // promemoria dei gesti: due pollici in su = indovinata, due in giù = passo
@@ -178,16 +181,20 @@ export async function avvia(app, codice) {
   function pollici(p, x, y, giu, c) { // i due pollici, uno per mano, specchiati
     for (const l of [-1, 1]) { const q = p.x; q.save(); q.translate(x + l * 50, y); q.scale(-l * 3.3, giu ? -3.3 : 3.3); q.translate(-15.8, -15.4); q.lineWidth = 2; q.lineJoin = q.lineCap = "round"; q.strokeStyle = "#1f1733"; POLLICE.forEach((d, i) => { const t = new Path2D(d); if (i < 2) { q.fillStyle = i ? c : "#fff1dc"; q.fill(t); } q.stroke(t); }); q.restore(); }
   }
-  function azzeraDispetti() { if (fuga) { fuga = null; filo.invia({ t: "gambe", d: null }); filo.invia({ t: "tela", da: null }); } bucato = false; corsa?.ferma(); corsa = null; cacca?.suono?.ferma(); fuochi = cacca = null; stormo = []; grazia = 0; effetti.pulisci(); chiudiOccasione(); for (const k in autori) delete autori[k]; }
+  function azzeraDispetti() { fave.pulisci(); presaF.su = false; disegno.foglio.pulisci(); if (fuga) { fuga = null; filo.invia({ t: "vento", k: 0 }); filo.invia({ t: "gambe", d: null }); filo.invia({ t: "tela", da: null }); } bucato = false; corsa?.ferma(); corsa = null; cacca?.suono?.ferma(); fuochi = cacca = null; stormo = []; grazia = 0; effetti.pulisci(); chiudiOccasione(); for (const k in autori) delete autori[k]; }
   function subisci({ id, sq, contro }) { // con i cancheri spenti (cioè solo dai pulsanti di prova) niente vendetta
     if (!parola) return finitoDispetto(id); if (sq != null) { if (id !== "buco") autori[id] = { sq, contro }; effetti.tingi(id, COLORI[sq]); }
-    if (id === "buco") { bucato = true; annuncia("Buco nel barattolo! Tappalo con l'indice", 3500, "Buco nel barattolo!"); suono(600, 250, 0.4); }
+    if (id === "buco") { bucato = true; annuncia("Buco nel barattolo! Tappalo con l'indice", 3500, "Buco nel barattolo!"); suono(600, 250, 0.4, 0.2, sfx); }
     if (id === "colore") { annuncia("Colore impazzito!"); }
-    if (id === "furto" || id === "furtotutto") { annuncia(id === "furto" ? "Rubata metà dei colori!" : "Ti resta solo il bianco!"); ladro(audio, audio?.destination, id === "furtotutto", () => suono(350, 200, 0.4)); }
-    if (id === "fulmine") { annuncia("Fulmine! Addio tavolozza"); effetti.colpisci(orologio.visible ? orologio.position.clone() : testa.clone().add(new THREE.Vector3(0, -0.4, -0.3)), testa); if (audio) saetta(audio, audio.destination); }
+    if (id === "furto" || id === "furtotutto") { annuncia(id === "furto" ? "Rubata metà dei colori!" : `Ti resta solo il ${piano() ? "nero" : "bianco"}!`); ladro(audio, sfx, id === "furtotutto", () => suono(350, 200, 0.4, 0.2, sfx)); }
+    if (id === "fulmine") { annuncia("Fulmine! Addio tavolozza"); effetti.colpisci(orologio.visible ? orologio.position.clone() : testa.clone().add(new THREE.Vector3(0, -0.4, -0.3)), testa); if (audio) saetta(audio, sfx); }
     if (id === "incendio") accendi();
     if (id === "fuga") scappa();
-    if (id === "piccione") { // direzioni mescolate e partenze sfalsate a caso: ogni volta è diverso
+    if (id === "piccione" && piano()) { // sul foglio: visti dall'alto, partono dai bordi e girano sul disegno finché uno non sgancia
+      fineTratto(); const n = S.O.quanti || 3, svelto = [1, 1.6, 2.2, 2.9, 3.6][(S.O.svelti || 3) - 1] / 2.2; let quando = Math.random() * 0.3;
+      stormo = Array.from({ length: n }, (_, i) => { const l = Math.random() < 0.5 ? -1 : 1, su = Math.random() < 0.35, x = su ? (Math.random() - 0.5) * 0.9 : l * 0.66, y = su ? l * 0.5 : (Math.random() - 0.5) * 0.6, p = { i, fase: "attesa", t: 0, tra: quando, x, y, a: Math.atan2(-((Math.random() - 0.5) * 0.3 - x), (Math.random() - 0.5) * 0.2 - y), p: new THREE.Vector3(), z: 0.1, v: (0.3 + Math.random() * 0.1) * svelto, vita: (5.5 + Math.random() * 2 + (n - 3) * 0.7) / svelto, inviato: 1, o: Math.random() * 6 }; quando += 0.25 + Math.random() * 0.7; return p; });
+      for (const p of effetti.piccioni) p.visible = false; annuncia(n === 1 ? "Un piccione! Prendi una fava e lanciala" : "Piccioni! Pizzica una fava e lanciala", 4500, n === 1 ? "Piccione!" : "Piccioni!");
+    } else if (id === "piccione") { // direzioni mescolate e partenze sfalsate a caso: ogni volta è diverso
       const n = S.O.quanti || 3, larga = 2.3 / n, posti = Array.from({ length: n }, (_, k) => k); for (let k = n - 1; k > 0; k--) { const z = Math.floor(Math.random() * (k + 1)); [posti[k], posti[z]] = [posti[z], posti[k]]; }
       let quando = Math.random() * 0.4; const svelto = [1, 1.6, 2.2, 2.9, 3.6][(S.O.svelti || 3) - 1];
       stormo = posti.map((k, i) => { const p = { i, fase: "attesa", t: 0, tra: quando, lato: -1.15 + larga * (k + 0.5 + (Math.random() - 0.5) * 0.9), d: new THREE.Vector3(), p: new THREE.Vector3(), y: 0, inviato: i * 0.01, v: (0.85 + Math.random() * 0.35) * svelto, o: Math.random() * 6 }; quando += 0.25 + Math.random() * 1.1; return p; });
@@ -199,26 +206,28 @@ export async function avvia(app, codice) {
   function scappa() {
     if (!disegno.tratti.size) return finitoDispetto("fuga"); fineTratto(); gesto = giro = manico = dritta = null; const b = disegno.ingombro(new THREE.Box3()), g = disegno.gruppo, c = b.getCenter(new THREE.Vector3()), m = b.getSize(new THREE.Vector3());
     fuga = { t: 0, fase: "via", da: g.position.clone(), c, sotto: Math.max(0.24, c.y - m.y / 2), largo: Math.min(0.11, Math.max(0.03, Math.hypot(m.x, m.z) * 0.18)), raggio: Math.max(0.16, m.length() / 2), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(testaQ).setY(0).normalize(), s: 0, f: 0, inviato: 1, scosse: 0, verso: 0, estremo: null, ultima: 0, k: 0 };
-    annuncia("Scappa! Mano da ragno, scuotila e tira", 5000, "Scappa!"); corsa?.ferma(); corsa = insegui(audio, audio?.destination);
+    if (piano()) { fuga.q = g.quaternion.clone(); fuga.dir.set(0, 0, -1).applyQuaternion(fuga.q).setY(0).normalize(); fuga.raggio = 0.62; for (const q of [0, 0.9, 1.9]) soffio(audio, sfx, 1.5, 0.3, 260, 900, q); } // una folata porta via tutto il foglio, girato com'è
+    annuncia(piano() ? "Che vento! Mano da ragno, scuotila e tira" : "Scappa! Mano da ragno, scuotila e tira", 5000, piano() ? "Folata di vento!" : "Scappa!"); corsa?.ferma(); corsa = insegui(audio, sfx);
   }
-  function fineFuga() { if (!fuga) return; corsa?.ferma(); corsa = null; const p = fuga.da; disegno.poni(p.x, p.y, p.z); fuga = null; mosso = true; effetti.corri(null); effetti.tessi(null); filo.invia({ t: "gambe", d: null }); filo.invia({ t: "tela", da: null }); finitoDispetto("fuga"); }
+  function fineFuga() { if (!fuga) return; corsa?.ferma(); corsa = null; const p = fuga.da; disegno.poni(p.x, p.y, p.z, fuga.q); if (fuga.q) { disegno.foglio.vento(0); filo.invia({ t: "vento", k: 0 }); } fuga = null; mosso = true; effetti.corri(null); effetti.tessi(null); filo.invia({ t: "gambe", d: null }); filo.invia({ t: "tela", da: null }); finitoDispetto("fuga"); }
   function accendi() { // da uno a cinque focolai, il più possibile lontani tra loro; su un disegno piccolissimo possono essere meno
     const punti = [...disegno.tratti.values()].flatMap((t) => t.punti); if (!punti.length) return finitoDispetto("incendio");
     const c = [punti[Math.floor(Math.random() * punti.length)].clone()]; while (c.length < (S.O.fuochi_incendio || 3)) { let m = null, dm = 0.05; for (const p of punti) { const d = Math.min(...c.map((x) => x.distanceTo(p))); if (d > dm) { dm = d; m = p; } } if (!m) break; c.push(m.clone()); }
-    fuochi = { c, t: 0, inviato: 0 }; miraA.pausa = 0; effetti.accendi(c); filo.invia({ t: "fuoco", p: c.flatMap(mm) }); annuncia(S.O.mira_incendio ? "Al fuoco! Mira e getta l'acqua" : "Al fuoco! Getta l'acqua", 4500, "Al fuoco!"); fruscio(0.8, 0.3);
+    if (piano()) for (const x of c) x.z = 0.05; effetti.grande = piano() ? 2.2 : 1; fuochi = { c, t: 0, inviato: 0 }; miraA.pausa = 0; effetti.accendi(c); filo.invia({ t: "fuoco", p: c.flatMap(mm) }); annuncia(S.O.mira_incendio ? "Al fuoco! Mira e getta l'acqua" : "Al fuoco! Getta l'acqua", 4500, "Al fuoco!"); fruscio(0.8, 0.3);
   }
   function brucia() { // le parti vicine ai focolai spariscono
     fineTratto(); const R = 0.095, c = fuochi.c.filter(Boolean); fuochi = null; grazia = performance.now() + 5000; effetti.spegni(); filo.invia({ t: "spegni" });
-    ritaglia(c.map((x) => ({ c: x, r: R })));
-    finitoDispetto("incendio"); suono(200, 60, 0.6, 0.3); occasioneDito("incendio", false);
+    if (piano()) { const b = c.map((x) => [x.x, x.y, 0.11 + Math.random() * 0.025].map(tre)); disegno.foglio.brucia(b); filo.invia({ t: "buchi", b }); ritaglia(b.map(([x, y, r]) => ({ c: new THREE.Vector3(x, y, 0), r: r * 0.98 }))); } // restano i buchi: lì non si disegna più fino al foglio nuovo
+    else ritaglia(c.map((x) => ({ c: x, r: R })));
+    finitoDispetto("incendio"); suono(200, 60, 0.6, 0.3, sfx); occasioneDito("incendio", false);
   }
   function pulisci() { azzeraDispetti(); fineTratto(); disegno.vuota(); filo.invia({ t: "clr" }); }
-  function cancellaTutto() { fineTratto(); const v = [...disegno.tratti.values()]; if (!v.length) return; v.forEach(togli); }
+  function cancellaTutto() { fineTratto(); const v = [...disegno.tratti.values()]; if (disegno.foglio.buchi.length) { disegno.foglio.nuovo(); filo.invia({ t: "buchi", nuovo: 1, b: [] }); } v.forEach(togli); }
   // il tasto LISCIA: toglie il segno del pennello da tutto quello che c'è adesso; i tratti nuovi restano normali finché non lo si ripreme
   function lisciaTutto() {
     if (disegno.lisciata >= 0 || !puoDisegnare()) return; fineTratto(); sospeso = null;
     if (!disegno.liscia()) { tasti.niente(); annuncia(disegno.tratti.size ? "È già tutto liscio" : "Prima disegna qualcosa", 1800); return; }
-    filo.invia({ t: "liscia" }); slurp(audio, audio?.destination);
+    filo.invia({ t: "liscia" }); if (!S.O.effettiVisore) tasti.clic(true); slurp(audio, sfx);
   }
   // il tasto Ruota: un tocco accende e spegne la modalità, tenuto premuto raddrizza il disegno
   function cambiaRuota() { ruota = !ruota; if (ruota && !disegno.tratti.size) { ruota = false; tasti.niente(); annuncia("Prima disegna qualcosa", 1800); return; } tasti.ruota(ruota); if (!ruota) return; annuncia("Pizzica e muovi: il disegno gira", 2500, ""); }
@@ -235,7 +244,7 @@ export async function avvia(app, codice) {
     const o = occasione; ditoP.mesh.visible = !!o; if (!o) { ditoP.prima = false; return; } if (!parola) { ditoP.mesh.visible = false; return chiudiOccasione(); }
     const dura = S.O.ditoCerchio, tempo = S.O.ditoTempo; if (!S.pausa) {
       const alzato = !attivo && mani.some((m) => m.input?.hand && m.viste && medio(m, o.su > 0)); if (alzato) { o.su += dt; o.pausa = 0; } else if (o.su && (o.pausa += dt) > 0.25) o.su = 0; if (!o.su) o.t += dt; // con il dito alzato il cerchio si ferma
-      if (o.su >= tempo) { filo.invia({ t: "vendetta", sq: o.sq }); annuncia(`Vendetta contro ${o.contro}!`, 2200); if (audio) pernacchia(audio, audio.destination); ditoP.mesh.visible = false; return chiudiOccasione(); } if (o.t >= dura) { ditoP.mesh.visible = false; return chiudiOccasione(); }
+      if (o.su >= tempo) { filo.invia({ t: "vendetta", sq: o.sq }); annuncia(`Vendetta contro ${o.contro}!`, 2200); if (audio) pernacchia(audio, sfx); ditoP.mesh.visible = false; return chiudiOccasione(); } if (o.t >= dura) { ditoP.mesh.visible = false; return chiudiOccasione(); }
     }
     const k = 1 - o.t / dura, h = Math.min(1, o.su / tempo); if ((o.inviato += dt) > 0.1) { o.inviato = 0; filo.invia({ t: "dito", k: Math.max(0.001, tre(k)), h: tre(h) }); }
     DX.set(0.2, 0.13, -0.72).applyQuaternion(testaQ).add(testa); if (!ditoP.prima) { ditoP.prima = true; ditoP.mesh.position.copy(DX); } ditoP.mesh.position.lerp(DX, 1 - Math.exp(-dt * 9)); ditoP.mesh.lookAt(testa);
@@ -247,9 +256,9 @@ export async function avvia(app, codice) {
   }
   function getta(da, a) { // l'acqua scioglie il disegno. Se c'è un incendio, invece, lo spegne e basta
     if (fuochi || performance.now() < grazia) {
-      if (fuochi) { finitoDispetto("incendio"); annuncia("Incendio spento!", 2000); occasioneDito("incendio", true); grazia = performance.now() + 5000; } fuochi = null; effetti.spegni(); disegno.spruzza(da.clone(), a); filo.invia({ t: "spegni", da: da.toArray().map(tre), a: a?.toArray().map(tre) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35)); return;
+      if (fuochi) { finitoDispetto("incendio"); annuncia("Incendio spento!", 2000); occasioneDito("incendio", true); grazia = performance.now() + 5000; } fuochi = null; effetti.spegni(); disegno.spruzza(da.clone(), a); filo.invia({ t: "spegni", da: da.toArray().map(tre), a: a?.toArray().map(tre) }); spruzzo(audio, sfx, () => fruscio(0.9, 0.35)); return;
     }
-    fineTratto(); disegno.sciogli(da.clone()); filo.invia({ t: "acqua", da: da.toArray().map((n) => Math.round(n * 1000) / 1000) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35));
+    fineTratto(); disegno.sciogli(da.clone()); filo.invia({ t: "acqua", da: da.toArray().map((n) => Math.round(n * 1000) / 1000) }); spruzzo(audio, sfx, () => fruscio(0.9, 0.35));
   }
   // l'acqua a mira: conta la direzione dalla spalla alla boccia. La parabola arriva sul fuoco più vicino a quella direzione, e ogni lancio in avanti ne spegne uno
   const LA = new THREE.Vector3(), LD = new THREE.Vector3(), LF = new THREE.Vector3(), LM = new THREE.Vector3(), LS = new THREE.Vector3(); let miraA = { i: -1, t: 0, altro: -1, da: 0, pausa: 0, fermo: 0, s: 0 };
@@ -266,12 +275,12 @@ export async function avvia(app, codice) {
   function gettaMirando() { // restituisce true quando non resta nessun fuoco
     const i = performance.now() - miraA.t < 350 && fuochi.c[miraA.i] ? miraA.i : -1, a = (i < 0 ? LF : fiamma(i)).clone(), da = LA.clone(); miraA.i = -1;
     if (i >= 0) fuochi.c[i] = null; const restano = fuochi.c.filter(Boolean).length; if (!restano) { getta(da, a); return true; }
-    effetti.smorza(i); disegno.spruzza(da, a); filo.invia({ t: "getto", i, da: da.toArray().map(tre), a: a.toArray().map(tre) }); spruzzo(audio, audio?.destination, () => fruscio(0.9, 0.35)); annuncia(i < 0 ? "Mancato! Mira meglio" : `Spento! Ne ${restano === 1 ? "resta 1" : `restano ${restano}`}`, 1500); return false;
+    effetti.smorza(i); disegno.spruzza(da, a); filo.invia({ t: "getto", i, da: da.toArray().map(tre), a: a.toArray().map(tre) }); spruzzo(audio, sfx, () => fruscio(0.9, 0.35)); annuncia(i < 0 ? "Mancato! Mira meglio" : `Spento! Ne ${restano === 1 ? "resta 1" : `restano ${restano}`}`, 1500); return false;
   }
   function fruscio(dura, vol) { // rumore d'acqua
     if (audio?.state !== "running") return; const t = audio.currentTime, b = audio.createBuffer(1, Math.ceil(audio.sampleRate * dura), audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const n = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); n.buffer = b; f.type = "bandpass"; f.frequency.setValueAtTime(600, t); f.frequency.exponentialRampToValueAtTime(1800, t + dura * 0.3); f.frequency.exponentialRampToValueAtTime(400, t + dura);
-    g.gain.setValueAtTime(0.01, t); g.gain.exponentialRampToValueAtTime(vol, t + dura * 0.25); g.gain.exponentialRampToValueAtTime(0.001, t + dura); n.connect(f).connect(g).connect(audio.destination); n.start(t);
+    g.gain.setValueAtTime(0.01, t); g.gain.exponentialRampToValueAtTime(vol, t + dura * 0.25); g.gain.exponentialRampToValueAtTime(0.001, t + dura); n.connect(f).connect(g).connect(sfx); n.start(t);
   }
   // toglie dai tratti solo quello che sta dentro le sfere {c, r}; il resto rimane, tagliato di netto
   const S1 = new THREE.Vector3(), S2 = new THREE.Vector3();
@@ -285,7 +294,7 @@ export async function avvia(app, codice) {
       p.forEach((q, i) => { if (i && passa(p[i - 1], q)) { const n = Math.ceil(q.distanceTo(p[i - 1]) / 0.004); for (let k = 1; k < n; k++) metti(p[i - 1].clone().lerp(q, k / n), i - 1 + k / n); } metti(q, i); });
       togli(t);
       for (const z of pezzi) {
-        if (z.p.length < 2) continue; const i = Math.floor(z.da), n = new Tratto({ id: seme + ++conta, g: t.g, c: t.c, w: t.w, k: (z.da > 0 || t.segue ? 1 : 0) | (z.a < p.length - 1 || t.prosegue ? 2 : 0) | (t.liscio ? 4 : 0), v: t.ritmo[i], o: t.inizio + t.arco[i] });
+        if (z.p.length < 2) continue; const i = Math.floor(z.da), n = creaTratto({ f: t.piano ? 1 : 0, id: seme + ++conta, g: t.g, c: t.c, w: t.w, k: (z.da > 0 || t.segue ? 1 : 0) | (z.a < p.length - 1 || t.prosegue ? 2 : 0) | (t.liscio ? 4 : 0), v: t.ritmo[i], o: t.inizio + t.arco[i] });
         z.p.forEach((q) => n.aggiungi(q.x, q.y, q.z)); disegno.metti(n); filo.invia(n.dati());
       }
     }
@@ -517,7 +526,6 @@ export async function avvia(app, codice) {
   const disegnaMini = () => mini.disegna("m", () => { const su = mini.tasto("r", 0, 0, 416, 160, () => { posa = true; }); mini.riquadro(0, 0, 416, 160, 44, su ? "#fff1dc" : "#54447f"); mini.scritta("Ricentra", 208, 84, 64, su ? "#1f1733" : "#fff1dc"); });
   const aiuti = () => S?.O.aiuti !== 0;
   const tempo = () => { const s = Math.ceil((S?.resta || 0) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  let scelto2D = false; const suFoglio = () => S?.O.foglio === 1 || (S?.O.foglio === 2 && scelto2D);
   const conCancella = () => S?.O.cancella !== 0 || !aMani(); // con i controller il gesto dell'acqua non c'è: il bottone resta
   function disegnaTavolozza() {
     const p = tavolozza, sec = Math.ceil((S?.resta || 0) / 1000);
@@ -526,7 +534,7 @@ export async function avvia(app, codice) {
       p.scritta(parola?.p ?? "", 350, 72, 72, "#fff1dc", 600, 640);
       p.scritta(rete !== "collegato" ? "TV scollegata" : S?.pausa ? "In pausa" : bucato && aiuti() ? (regge ? "Buco! Tappalo con l'indice" : "Buco! Chiudi la mano e tappalo") : !colore && aiuti() ? (regge ? "Colore finito: intingi l'indice!" : "Colore finito: chiudi la mano!") : `${tempo()}  ·  ${parola?.punti ?? 0} ${parola?.punti === 1 ? "punto" : "punti"}`, 350, 143, 40, sec <= 10 || (aiuti() && (!colore || bucato)) ? "#ffd23f" : "#cfc3ea", 500);
       const fermi = ruota, tocca = (...a) => !fermi && p.tasto(...a), giu = (id) => p.premuto === id; p.x.globalAlpha = fermi ? 0.25 : 1; // in modalità rotazione non servono
-      const ci = ORDINE.filter((i) => acceso(S?.O, i)), due = ci.length > 7, riga = due ? Math.ceil(ci.length / 2) : ci.length, passo = Math.min(104, 644 / riga), lato = passo - 16; // meno colori ci sono, più i riquadri sono grandi
+      const ci = ORDINE.filter((i) => i === restante(S) || acceso(S?.O, i)), due = ci.length > 7, riga = due ? Math.ceil(ci.length / 2) : ci.length, passo = Math.min(104, 644 / riga), lato = passo - 16; // meno colori ci sono, più i riquadri sono grandi
       ci.forEach((i, posto) => {
         const sotto = posto >= riga, quanti = sotto ? ci.length - riga : riga, cx = 350 - quanti * passo / 2 + (posto % riga + 0.5) * passo, cy = due ? (sotto ? 340 : 236) : 288, q = (l, r, c) => p.riquadro(cx - l / 2, cy - l / 2, l, l, r, c);
         if (!libero(i)) { q(lato, 21, "#1f1733"); p.x.strokeStyle = "#7c69ad"; p.x.lineWidth = 7; p.x.lineCap = "round"; p.x.beginPath(); p.x.moveTo(cx - 13, cy - 13); p.x.lineTo(cx + 13, cy + 13); p.x.moveTo(cx + 13, cy - 13); p.x.lineTo(cx - 13, cy + 13); p.x.stroke(); return; }
@@ -550,11 +558,11 @@ export async function avvia(app, codice) {
       });
       const b = (id, s, x, y, w, f, on) => { const su = (id === "g" ? tocca : p.tasto.bind(p))(id, x, y, w, 104, f); p.scritta(s, x + w / 2, y + 54, 40, fondo(id, x, y, w, su, on), 600, w - 24); };
       b("g", "Gomma", 420, 426, 250, () => { gomma = !gomma; tasti.clic(gomma); }, gomma); p.x.globalAlpha = 1;
-      if (!suFoglio()) { const su = p.tasto("r", 30, 544, 380, 104, () => { tieni = { t: 0, fatto: false }; }), k = tieni ? Math.min(1, Math.max(0, tieni.t - 0.12) / (PIENO - 0.12)) : 0, scuro = ruota ? "#1f1733" : "#fff1dc";
+      if (!piano()) { const su = p.tasto("r", 30, 544, 380, 104, () => { tieni = { t: 0, fatto: false }; }), k = tieni ? Math.min(1, Math.max(0, tieni.t - 0.12) / (PIENO - 0.12)) : 0, scuro = ruota ? "#1f1733" : "#fff1dc";
         fondo("", 30, 544, 380, su, ruota);
         if (k > 0) { p.x.save(); p.x.beginPath(); p.x.roundRect(30, 544, 380, 104, 30); p.x.clip(); p.x.fillStyle = "#ffbc2b"; p.x.fillRect(30, 544, 380 * k, 104); p.x.restore(); }
         p.scritta(ruota ? "Rotazione accesa" : "Ruota", 220, 582, 40, k > 0.5 ? "#1f1733" : scuro, 600, 350); p.scritta(tieni?.fatto ? "Raddrizzato" : "tieni premuto: raddrizza", 220, 622, 26, k > 0.5 || ruota ? "#1f1733" : "#cfc3ea", 500, 350); }
-      b("l", "LISCIA", suFoglio() ? 30 : 420, 544, suFoglio() ? 640 : 250, lisciaTutto, disegno.lisciata >= 0);
+      b("l", "LISCIA", piano() ? 30 : 420, 544, piano() ? 640 : 250, lisciaTutto, disegno.lisciata >= 0);
       if (conCancella()) b("x", performance.now() < sicuro ? "Sicuro?" : "Cancella tutto", 30, 662, 380, () => { if (performance.now() < sicuro) { sicuro = 0; tasti.cancella(); cancellaTutto(); } else { sicuro = performance.now() + 2500; tasti.sicuro(); } }, performance.now() < sicuro);
       b("m", "Mano", conCancella() ? 420 : 30, 662, conCancella() ? 250 : 640, () => { destra = destra === "right" ? "left" : "right"; salva("mancino", destra === "left"); tasti.mano(); });
     });
@@ -592,7 +600,7 @@ export async function avvia(app, codice) {
       if (modo === "finale") base("Partita finita", "Il risultato è sulla TV.");
       if (modo === "pronto") {
         base(`Tocca ${conA(S.squadre[a])}`, aMani() ? "Punta il pulsante con la mano e unisci pollice e indice." : "Le parole le vedi solo tu. Punta il pulsante e premi il grilletto.");
-const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; scelto2D = piatto; tasti.pronto(); filo.invia({ t: "pronto" }); };
+const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; tasti.pronto(); filo.invia({ t: "pronto", foglio: piatto }); };
         if (S.O.foglio === 2) [["Nell'aria", "in 3D", false], ["Su un foglio", "in 2D, più facile", true]].forEach(([t, d, piatto], i) => { const x = 70 + i * 545, su = p.tasto("pronto" + i, x, 330, 515, 230, via(piatto)); p.riquadro(x, 330, 515, 230, 60, su ? "#fff1dc" : k); p.scritta(t, x + 257, 420, 74, "#1f1733"); p.scritta(d, x + 257, 498, 42, "#1f1733", 500); });
         else { const su = p.tasto("pronto", 330, 330, 540, 190, via(false)); p.riquadro(330, 330, 540, 190, 60, su ? "#fff1dc" : k); p.scritta("Sono pronto", 600, 428, 74, "#1f1733"); }
       }
@@ -614,6 +622,13 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
 
   // --- ciclo ---
   const ray = new THREE.Raycaster(), P = new THREE.Vector3(), PL = new THREE.Vector3(), centroD = new THREE.Vector3(), VA = new THREE.Vector3(), scatola = new THREE.Box3(), O = new THREE.Vector3(), D = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(-0.55, 0, 0), QT = new THREE.Quaternion().setFromEuler(E);
+  // --- il foglio ---
+  let fuoriF = 0; const CUR = { ok: false, x: 0, y: 0, w: new THREE.Vector3() }, FO = new THREE.Vector3(), FP = new THREE.Vector3(); // dove cade il segno: sulla linea che va dagli occhi alle dita, a qualunque distanza sia il foglio
+  const giraFoglio = () => { const g = disegno.gruppo; disegno.poni(g.position.x, g.position.y, g.position.z, QM.setFromAxisAngle(SALE, Math.atan2(testa.x - g.position.x, testa.z - g.position.z))); mosso = true; }; // sta dritto e guarda chi disegna
+  function punta2D() {
+    CUR.ok = false; if (!disegno.foglio.visibile) return; const g = disegno.gruppo; g.worldToLocal(FO.copy(testa)); g.worldToLocal(FP.copy(P)); const giu = FO.z - FP.z; if (giu < 0.03 || FO.z < 0.03) return;
+    const k = FO.z / giu; CUR.x = FO.x + (FP.x - FO.x) * k; CUR.y = FO.y + (FP.y - FO.y) * k; CUR.ok = disegno.foglio.dentro(CUR.x, CUR.y); g.localToWorld(CUR.w.set(CUR.x, CUR.y, 0)); PL.set(CUR.x, CUR.y, 0);
+  }
   // rotazione libera: di lato gira, in su e in giù inclina, girando il polso ruota sul piano di chi guarda
   const QM = new THREE.Quaternion(), QF = new THREE.Quaternion(), M1 = new THREE.Vector3(), M2 = new THREE.Vector3(), SALE = new THREE.Vector3(0, 1, 0), liscio = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
   function prendi(p, sguardo) { const a = new THREE.Vector3(0, 0, -1).applyQuaternion(sguardo).setY(0).normalize(); manico = { da: p.clone(), p: p.clone(), q: null, avanti: a, destra: new THREE.Vector3(-a.z, 0, a.x), modo: null, polso: 0, mL: 0, mS: 0, c: disegno.gruppo.localToWorld(disegno.scatola(new THREE.Box3()).getCenter(new THREE.Vector3())) }; }
@@ -624,13 +639,13 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
     if (giro.ancora?.ferma) return;
     const a = giro.ancora ??= { r, v: V2.clone(), dist: centroD.distanceTo(testa), scarto: centroD.clone().sub(testa).addScaledVector(V2, -centroD.distanceTo(testa)), storia: [] };
     a.v.lerp(V2, 1 - Math.exp(-dt * 12)).normalize(); const prima = a.r; a.r += (r - a.r) * (1 - Math.exp(-dt * 18)); const d = a.r - prima, svelto = Math.min(1, Math.abs(d) / Math.max(dt, 0.001) / 0.5), passo = d * (2.5 + 3 * svelto); // più la mano è veloce, più rende
-    const svelta = Math.abs(passo) + 2.5 * dt, arrivo = Math.min(5, Math.max(0.45, a.dist + passo)); a.dist += Math.min(svelta, Math.max(-svelta, arrivo - a.dist));
+    const svelta = Math.abs(passo) + 2.5 * dt, arrivo = Math.min(piano() ? 2.6 : 5, Math.max(0.45, a.dist + passo)); a.dist += Math.min(svelta, Math.max(-svelta, arrivo - a.dist));
     a.scarto.multiplyScalar(Math.exp(-dt / 0.3)); // all'inizio scivola dolcemente fino al centro del palmo
     V1.copy(testa).addScaledVector(a.v, a.dist).add(a.scarto); V1.y = Math.min(testa.y + 1.3, Math.max(0.3, V1.y));
-    a.storia.push({ t: ora, p: disegno.gruppo.position.clone() }); while (a.storia.length > 1 && ora - a.storia[0].t > 400) a.storia.shift(); disegno.sposta(V1.sub(centroD)); mosso = true;
+    a.storia.push({ t: ora, p: disegno.gruppo.position.clone() }); while (a.storia.length > 1 && ora - a.storia[0].t > 400) a.storia.shift(); disegno.sposta(V1.sub(centroD)); mosso = true; if (piano()) giraFoglio();
   }
   // quando si abbassa la mano gli ultimi istanti non contano, altrimenti il disegno la seguirebbe verso il basso
-  function molla() { const s = giro?.ancora?.storia; if (!s?.length || fuga) return; const fine = s.at(-1).t; let x = s[0]; for (const y of s) if (y.t <= fine - 130) x = y; disegno.poni(x.p.x, x.p.y, x.p.z); mosso = true; }
+  function molla() { const s = giro?.ancora?.storia; if (!s?.length || fuga) return; const fine = s.at(-1).t; let x = s[0]; for (const y of s) if (y.t <= fine - 130) x = y; disegno.poni(x.p.x, x.p.y, x.p.z); mosso = true; if (piano()) giraFoglio(); }
   function giraConLaMano(p, q, dt) {
     const m = manico, k = 1 - Math.exp(-dt * 18); m.q ??= q.clone(); M1.copy(m.p); m.p.lerp(p, k); M1.subVectors(m.p, M1); QF.copy(m.q).invert(); m.q.slerp(q, k); QF.premultiply(m.q); if (QF.w < 0) QF.set(-QF.x, -QF.y, -QF.z, -QF.w);
     const torce = 2 * Math.atan2(M2.set(QF.x, QF.y, QF.z).dot(m.avanti), QF.w); if (M1.length() > 0.2 || Math.abs(torce) > 0.6) return; m.polso += torce;
@@ -658,6 +673,12 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
     if (posa && testa.lengthSq() > 0.01) { // il pannello grande compare davanti agli occhi
       posa = false; D.set(0, 0, -1).applyQuaternion(testaQ).setY(0); if (D.lengthSq() < 0.01) D.set(0, 0, -1); D.normalize();
       grande.mesh.position.copy(testa).addScaledVector(D, 1.25); grande.mesh.position.y = Math.max(0.8, testa.y - 0.08); grande.mesh.lookAt(testa.x, grande.mesh.position.y, testa.z);
+    }
+    // il foglio: compare con la parola, davanti agli occhi; se resta a lungo fuori dalla vista torna davanti da solo
+    disegno.foglio.mostra(piano() && !!parola);
+    if (disegno.foglio.visibile && testa.lengthSq() > 0.01) {
+      D.set(0, 0, -1).applyQuaternion(testaQ).setY(0); if (D.lengthSq() < 0.01) D.set(0, 0, -1); D.normalize(); V1.copy(disegno.gruppo.position).sub(testa).setY(0); fuoriF = !fuga && !attivo && D.dot(V1.normalize()) < 0.35 ? fuoriF + dt : 0; if (fuoriF > 2.5) posaF = true;
+      if (posaF && !fuga) { posaF = false; fuoriF = 0; fineTratto(); disegno.poni(testa.x + D.x * 0.62, Math.max(0.6, testa.y - 0.17), testa.z + D.z * 0.62); giraFoglio(); }
     }
     const penna = mani.find((m) => m.input && m.lato === destra) || mani.find((m) => m.input), altra = mani.find((m) => m.input && m !== penna);
     const disegna = puoDisegnare() && !fuga; if (penna?.input.hand) leggiDita(penna);
@@ -710,7 +731,7 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
       const tocco = ruota || (pann && !attivo && !gesto) ? 0.016 : (S?.O.pizzico || 8) / 1000;
       const b = mano ? [] : penna.input.gamepad?.buttons || [], g = !mano ? b[0]?.value || 0 : pinza(penna, tocco, manico ? 0.005 : 0, dt), era = penna.premuto; penna.premuto = era ? g > 0.25 : g > 0.45;
       tieniParola(penna, era, pann === grande ? tasto?.id : null, dt);
-      penna.punta.getWorldPosition(P); PL.copy(P); disegno.gruppo.worldToLocal(PL);
+      penna.punta.getWorldPosition(P); PL.copy(P); disegno.gruppo.worldToLocal(PL); punta2D();
       // con il palmo o le dita rivolti verso di sé non si disegna: è la posizione del menu del visore
       if (mano) { const t = telaio(penna); versoSe = t.ok && (t.occhi > (versoSe ? 0.75 : 0.85) || t.ditaOcchi > (versoSe ? 0.6 : 0.7)); if (occasione?.su > 0) versoSe = true; } // conta solo per far partire un tratto: quelli già iniziati non si interrompono else versoSe = false;
       // zona vietata: vicino al viso, al busto e alla tavolozza un tratto non parte. Quelli già iniziati continuano; uscendo a dita chiuse non parte niente
@@ -719,8 +740,9 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
         if (zt && !vietata) { vietata = dBocc < zt + m; if (tavolozza.mesh.visible) { const q = tavolozza.mesh.worldToLocal(V1.copy(P)); vietata ||= Math.hypot(Math.max(0, Math.abs(q.x) - LT / 2), Math.max(0, Math.abs(q.y) - tavolozza.alto / 2), q.z) < zt + m; } }
         const spenta = vietata && !attivo && !gomma && !ruota, mat = penna.punta.material; mat.transparent = true; mat.opacity = spenta ? 0.35 : 1; if (spenta) mat.color.set("#9a93ad"); }
       // gesti: palmo aperto in avanti = allontana e avvicina; barattolo pompato tre volte = acqua
-      const vicinoTav = (pan.mesh.visible && P.distanceTo(pan.mesh.position) < 0.22) || dTanica < 0.15, puo = disegna && !attivo && !gesto && !manico && disegno.tratti.size > 0;
-      let vuole = !puo || verdetto.v ? null : mano ? (penna.viste && penna.telaio.ok ? gestoMano(penna, giro?.tipo) : null) : (penna.input.gamepad?.buttons[1]?.value || 0) > 0.5 ? "gira" : null;
+      const vicinoTav = (pan.mesh.visible && P.distanceTo(pan.mesh.position) < 0.22) || dTanica < 0.15, roba = disegno.tratti.size > 0 || disegno.foglio.visibile, puo = disegna && !attivo && !gesto && !manico && roba && !(piano() && bersaglio());
+      let vuole = !puo || verdetto.v ? null : mano ? (penna.viste && penna.telaio.ok ? gestoMano(penna, giro?.tipo) : null) : (penna.input.gamepad?.buttons[1]?.value || 0) > 0.5 && !piano() ? "gira" : null;
+      if (vuole === "pompa" && !disegno.tratti.size && !disegno.foglio.buchi.length) vuole = null;
       if (vicinoTav && !giro && vuole !== "pompa") vuole = null;
       // il barattolo compare solo se la mano resta un attimo nello stesso punto (il tremolio non conta)
       const quiC = mano && penna.telaio?.ok ? penna.telaio.C : null; let ferma = true; if (quiC && ultimaC.distanceTo(quiC) > 0.035) { ultimaC.copy(quiC); ferma = false; }
@@ -731,7 +753,7 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
         attesaGiro = 0; if (giro) mosso = true; molla(); giro = null;
         if (vuole) { D.set(0, 0, -1).applyQuaternion(testaQ).setY(0).normalize(); giro = { tipo: vuole, avanti: D.clone(), colpi: 0, verso: 0, estremo: null, quando: ora, mano: new THREE.Vector3().copy(mano ? punto(penna, "index-finger-phalanx-proximal", V1) || P : O) }; vibra(penna); }
       }
-      if (giro && (!disegna || !disegno.tratti.size)) giro = null;
+      if (giro && (!disegna || !roba)) giro = null;
       const assi = !mano && puo ? penna.input.gamepad?.axes || [] : [], sx = Math.abs(assi[2] || 0) > 0.25 ? assi[2] : 0, sy = Math.abs(assi[3] || 0) > 0.25 ? assi[3] : 0;
       secchio.visible = giro?.tipo === "pompa" && penna.telaio.ok;
       if (secchio.visible) { // conta le pompate: avvicina e allontana, tre volte
@@ -758,12 +780,12 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
           V2.copy(giro.mano); giro.mano.lerp(ora2, 1 - Math.exp(-dt * 18)); const d = V2.subVectors(giro.mano, V2), svelto = Math.min(1, d.length() / Math.max(dt, 0.001) / 0.5); // più la mano è veloce, più rende: con calma si è precisi
           if (giro.tipo === "gira") { if (d.length() < 0.2) angolo += d.dot(D) * (15 + 6 * svelto); }
         }
-        if (angolo) disegno.gira(centroD, angolo);
+        if (angolo && !piano()) disegno.gira(centroD, angolo);
         if (passo) { // il disegno si allontana lungo la linea che lo unisce agli occhi, così nella vista non si sposta di lato
-          V2.copy(centroD).sub(testa).setY(0); const lontano = V2.length(), arrivo = Math.min(5, Math.max(0.45, lontano + passo)), svelta = Math.abs(passo) + 2.5 * dt, nuovo = lontano + Math.min(svelta, Math.max(-svelta, arrivo - lontano));
+          V2.copy(centroD).sub(testa).setY(0); const lontano = V2.length(), arrivo = Math.min(piano() ? 2.6 : 5, Math.max(0.45, lontano + passo)), svelta = Math.abs(passo) + 2.5 * dt, nuovo = lontano + Math.min(svelta, Math.max(-svelta, arrivo - lontano));
           let lato = lontano > 0.2 ? Math.atan2(V2.dot(D), V2.dot(avanti)) : 0; // di quanto è fuori dal centro dello sguardo
           if (giro && Math.abs(lato) > 0.35) giro.centra = true; if (giro?.centra) lato *= Math.exp(-Math.abs(passo) * 5); // solo se è molto di lato torna al centro
-          V2.copy(testa).addScaledVector(avanti, Math.cos(lato) * nuovo).addScaledVector(D, Math.sin(lato) * nuovo).setY(centroD.y).sub(centroD); disegno.sposta(V2); centroD.add(V2);
+          V2.copy(testa).addScaledVector(avanti, Math.cos(lato) * nuovo).addScaledVector(D, Math.sin(lato) * nuovo).setY(centroD.y).sub(centroD); disegno.sposta(V2); centroD.add(V2); if (piano()) giraFoglio();
         }
         mosso = true;
       }
@@ -773,15 +795,16 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
       if (dritta) { // torna com'era quando è stato disegnato
         dritta.t = Math.min(1, dritta.t + dt / 0.35); const e = 1 - (1 - dritta.t) ** 3; QM.copy(dritta.da).slerp(QF.identity(), e).multiply(QF.copy(disegno.gruppo.quaternion).invert()); disegno.ruota(dritta.c, QM); mosso = true; if (dritta.t === 1 || !disegno.tratti.size) dritta = null;
       }
-      cerchio.visible = !!((giro && giro.tipo !== "pompa") || sx || sy || (ruota && disegna && !fuga));
+      cerchio.visible = !piano() && !!((giro && giro.tipo !== "pompa") || sx || sy || (ruota && disegna && !fuga));
       if (cerchio.visible) { disegno.ingombro(scatola); scatola.getSize(V2); const largo = Math.max(0.15, Math.hypot(V2.x, V2.z) / 2 + 0.05); scatola.getCenter(cerchio.position); cerchio.position.y = scatola.min.y - 0.03; cerchio.scale.set(largo, 1, largo); cerchio.material.opacity = manico || giro ? 0.55 : 0.28; }
       if (giro) { penna.linea.visible = false; penna.punta.visible = false; } else penna.punta.visible = !versoSe || penna.premuto;
+      const sulF = CUR.ok; if (disegno.foglio.visibile) { penna.punta.visible = false; const si = sulF && disegna && !giro && !inTanica && !pann && !verdetto.v && !(bersaglio() && mano) && (!versoSe || penna.premuto); disegno.foglio.cursore(si ? CUR.x : null, CUR.y, gomma ? GOMMA : SPESSORI[spessore], gomma ? null : vietata && !attivo ? "#9a93ad" : TINTE[tinta]); }
       if (!penna.premuto) atteso = false; else if (!era && versoSe) atteso = true; // pizzico tenuto: il tratto parte appena la mano è girata bene
-      if (giro || verdetto.v || (bersaglio() && mano && pistola(penna).ok)) { /* mentre si fa un gesto non si disegna */ }
-      else if (penna.premuto && (!era || (atteso && !versoSe)) && !chiusa && !(bersaglio() && !mano && spara(mirato(O, D)))) {
-        if (pann) { if (tasto && !vicino) { vibra(penna, 0.6, 35); pann.premi(tasto.id); tasto.azione(); } }
-        else if (disegna && !inTanica && !versoSe && !((atteso = false))) ruota ? (!fuga && !dritta && prendi(mano && punto(penna, "middle-finger-phalanx-proximal", V1) || O, testaQ), vibra(penna, 0.4, 25)) : gomma ? (gesto = {}) : vietata ? tasti.sordo() : (nato = ora, iniziaTratto(PL));
-      } else if (penna.premuto && disegna) { if (attivo && (!mano || penna.viste)) continua(PL, dt); }
+      if (giro || verdetto.v || (bersaglio() && mano && (piano() || pistola(penna).ok))) { /* mentre si fa un gesto non si disegna */ }
+      else if (penna.premuto && (!era || (atteso && !versoSe)) && !chiusa && !(bersaglio() && !mano && (piano() ? lanciaFava(vicinoFava(), P) : spara(mirato(O, D))))) {
+        if (pann) { if (tasto && !vicino && !era) { vibra(penna, 0.6, 35); pann.premi(tasto.id); tasto.azione(); } }
+        else if (disegna && !inTanica && !versoSe && !((atteso = false))) ruota ? (!fuga && !dritta && prendi(mano && punto(penna, "middle-finger-phalanx-proximal", V1) || O, testaQ), vibra(penna, 0.4, 25)) : gomma ? (gesto = {}) : vietata ? tasti.sordo() : piano() && !sulF ? (atteso = true) : (nato = ora, iniziaTratto(PL));
+      } else if (penna.premuto && disegna) { if (attivo && (!mano || penna.viste)) { if (piano() && !sulF) { fineTratto(); atteso = true; } else continua(PL, dt); } }
       if (gesto && penna.premuto) { if (cancellaVicino(PL, gesto)) vibra(penna, 0.5, 40); }
       if ((!penna.premuto || !disegna) && attivo) fineTratto();
       if (!penna.premuto && gesto) gesto = null;
@@ -789,29 +812,71 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
       if (giu(5) && disegna && !ruota) { gomma = !gomma; vibra(penna); }
     }
     else { cerchio.visible = secchio.visible = false; tieniParola(null, false, null, dt); }
-    disegno.aggiorna(dt); effetti.aggiorna(dt); effetti.davanti(testa, testaQ, 2.1, 1.7);
+    disegno.aggiorna(dt); effetti.aggiorna(dt); if (!S?.pausa) fave.aggiorna(dt); effetti.davanti(testa, testaQ, 2.1, 1.7);
     const cuore = S?.fase === "gioco" && S.iniziato && !S.pausa && rete === "collegato" ? batticuore(S.resta - Math.min(1000, performance.now() - ricevuto), S.O.allarme) : { forza: 0, battito: -1 }; effetti.cornice(cuore.forza, testa, testaQ);
-    if (cuore.battito !== battito) { battito = cuore.battito; if (battito >= 0) { suono(70, 45, 0.18, 0.7); setTimeout(() => suono(58, 38, 0.2, 0.5), 200); mani.forEach((x) => vibra(x, 0.35, 50)); } }
+    if (cuore.battito !== battito) { battito = cuore.battito; if (battito >= 0) { suono(70, 45, 0.18, 0.7, sfx); setTimeout(() => suono(58, 38, 0.2, 0.5, sfx), 200); mani.forEach((x) => vibra(x, 0.35, 50)); } }
     if (ora - inviato > 50) {
       inviato = ora; spedisci(); if (mosso) { mosso = false; inviaRotazione(); }
-      if (penna && S?.fase === "gioco") filo.invia({ t: "h", p: testa.toArray().map(tre), q: testaQ.toArray().map(tre), m: P.toArray().map(tre), r: Q.toArray().map(tre), c: TINTE[tinta], g: gomma && !ruota ? 1 : undefined, l: destra === "left" ? 1 : undefined });
+      if (penna && S?.fase === "gioco") filo.invia({ t: "h", p: testa.toArray().map(tre), q: testaQ.toArray().map(tre), m: (CUR.ok ? CUR.w : P).toArray().map(tre), r: Q.toArray().map(tre), c: TINTE[tinta], g: gomma && !ruota ? 1 : undefined, l: destra === "left" ? 1 : undefined });
     }
     if (!penna) { avviso.mesh.visible = false; }
     render.render(scena, cam);
   });
-  const DX = new THREE.Vector3(), DY = new THREE.Vector3(), DP = new THREE.Vector3(), IQ = new THREE.Quaternion();
+  const EF = new THREE.Euler(), DX = new THREE.Vector3(), DY = new THREE.Vector3(), DP = new THREE.Vector3(), IQ = new THREE.Quaternion();
   // il piccione più vicino alla linea di mira, con 8 gradi di tolleranza (13 se c'è il mirino)
   function mirato(da, dir) { let m = null, best = S?.O.mirino ? 0.972 : 0.9903; for (const p of vivi()) { if (p.fase === "attesa") continue; const k = DX.copy(p.p).sub(da).normalize().dot(dir); if (k > best) { best = k; m = p; } } return m; }
   function spara(preso) {
-    filo.invia({ t: "pew", n: spari(audio, audio?.destination, 0.9) }); if (!preso) return true;
-    effetti.scoppia(preso.p); effetti.piccioni[preso.i].visible = false; filo.invia({ t: "pic", i: preso.i, p: preso.p.toArray().map(tre), y: 0, f: 3 }); stormo = stormo.filter((p) => p !== preso); suono(900, 1500, 0.15, 0.2);
+    filo.invia({ t: "pew", n: spari(audio, sfx, 0.9) }); if (!preso) return true;
+    effetti.scoppia(preso.p); effetti.piccioni[preso.i].visible = false; filo.invia({ t: "pic", i: preso.i, p: preso.p.toArray().map(tre), y: 0, f: 3 }); stormo = stormo.filter((p) => p !== preso); suono(900, 1500, 0.15, 0.2, sfx);
     if (!stormo.length) { finitoDispetto("piccione"); occasioneDito("piccione", true); annuncia((S?.O.quanti || 3) === 1 ? "Preso!" : "Presi tutti!", 1800); } else annuncia(`Preso! Ne ${vivi().length === 1 ? "resta 1" : `restano ${vivi().length}`}`, 1500); return true;
+  }
+  // --- la fava: si prende pizzicando, si lancia spingendo la mano verso il foglio e aprendo le dita
+  const presaF = { su: false, usata: false, storia: [], max: 0, chi: null, mira: 0 }, FD = new THREE.Vector3();
+  function vicinoFava() { if (!disegno.foglio.visibile) return null; let m = null, best = 0.19; for (const p of vivi()) { if (p.fase === "attesa") continue; const d = Math.hypot(p.x - CUR.x, p.y - CUR.y); if (d < best) { best = d; m = p; } } return m; }
+  function lanciaFava(chi, da) {
+    const a = chi ? chi.p : CUR.w.clone(), dura = Math.min(0.45, Math.max(0.18, da.distanceTo(a) / 3)); soffio(audio, sfx, 0.16, 0.4, 700, 2600); vibra(mani.find((m) => m.input && m.lato === destra) || mani[0], 0.6, 35);
+    filo.invia({ t: "fava", da: da.toArray().map(tre), a: a.toArray().map(tre), i: chi?.i, d: tre(dura) });
+    fave.lancia(da, () => a, dura, () => { if (!chi || !vivi().includes(chi)) return annuncia("Mancato!", 900);
+      const altro = vivi().filter((p) => p !== chi && p.fase !== "attesa").map((p) => [p, Math.hypot(p.x - chi.x, p.y - chi.y)]).sort((x, y) => x[1] - y[1])[0], presi = altro && altro[1] < 0.24 ? [chi, altro[0]] : [chi]; // due piccioni con una fava, se sono vicini
+      for (const p of presi) { effetti.scoppia(p.p); effetti.piccioni[p.i].visible = false; disegno.foglio.ombra(p.i); filo.invia({ t: "pic", i: p.i, p: p.p.toArray().map(tre), y: 0, z: tre(p.a), f: 3 }); } stormo = stormo.filter((p) => !presi.includes(p)); suono(900, 1500, 0.15, 0.2, sfx);
+      const n = vivi().length, due = presi.length === 2; if (!stormo.length) { finitoDispetto("piccione"); occasioneDito("piccione", true); } annuncia(due ? "2 piccioni con 1 fava!" : n ? `Preso! Ne ${n === 1 ? "resta 1" : `restano ${n}`}` : "Presi tutti!", due ? 2200 : 1500); }); return true;
+  }
+  function viviFava(penna, adesso) {
+    const c = presaF, mano = penna?.input.hand, tiene = !!(mano && bersaglio() && parola && penna.premuto && penna.presa && !fuga); if (!mano || !bersaglio()) { fave.mano.visible = c.su = c.usata = false; effetti.mira(null); effetti.mirino.visible = false; return; }
+    if (!penna.premuto) c.usata = false; let lancio = false;
+    if (tiene && !c.usata) {
+      if (!c.su) { c.su = true; c.storia = []; c.max = 0; c.chi = null; }
+      if (penna.viste) { // velocità della mano verso il foglio, misurata su un decimo di secondo
+        const q = FD.set(0, 0, -1).applyQuaternion(disegno.gruppo.quaternion).dot(V1.copy(penna.presa).sub(testa)), s = c.storia; s.push({ t: adesso, q }); while (s.length > 2 && adesso - s[1].t > 90) s.shift(); const v = s.length > 1 && adesso - s[0].t > 30 ? (q - s[0].q) / ((adesso - s[0].t) / 1000) : 0;
+        if (v > c.max) { c.max = v; c.quando = adesso; } else if (adesso - (c.quando || 0) > 300) c.max = Math.max(0, v); if (c.max < 0.35) { const p = vicinoFava(); if (p) { c.chi = p; c.mira = adesso; } else if (adesso - c.mira > 250) c.chi = null; } // appena il lancio comincia il bersaglio resta quello
+        if (c.max > 1 && v < c.max * 0.4) lancio = true; // colpo secco: parte anche se le dita restano chiuse
+      }
+    } else if (c.su && !penna.premuto) { lancio = c.max > 0.4 && adesso - c.quando < 400; if (!lancio) { c.su = false; if (c.max < 0.4) annuncia("Lanciala in avanti!", 1200, ""); } }
+    if (c.chi && !vivi().includes(c.chi)) c.chi = null;
+    if (lancio) { lanciaFava(c.chi, penna.presa || P); c.su = false; c.usata = penna.premuto; c.max = 0; }
+    fave.mano.visible = c.su; effetti.mirino.visible = c.su && !!c.chi; if (!c.su) return effetti.mira(null);
+    fave.mano.position.copy(penna.presa); fave.mano.quaternion.copy(disegno.gruppo.quaternion); effetti.arco(penna.presa, c.chi ? c.chi.p : CUR.w, !!c.chi); if (c.chi) { effetti.mirino.position.copy(c.chi.p); effetti.mirino.scale.setScalar(0.75); effetti.mirino.lookAt(testa); }
+  }
+  // i piccioni sul foglio: x, y e direzione "a" sono nelle coordinate della carta
+  function viviVolo(dt) {
+    zitti -= dt; const gira = (p, x, y, forza) => { let d = Math.atan2(-(x - p.x), y - p.y) - p.a; d = Math.atan2(Math.sin(d), Math.cos(d)); p.a += Math.max(-forza * dt, Math.min(forza * dt, d)); };
+    for (const p of stormo) {
+      if (p.via) continue; const g = effetti.piccioni[p.i]; if (p.fase === "attesa") { if ((p.tra -= dt) > 0) continue; p.fase = "arriva"; } p.t += dt; let f = 0, v = p.v; g.battito = 1;
+      if (p.fase === "arriva") { if (Math.abs(p.x) > 0.4 || Math.abs(p.y) > 0.25) gira(p, 0, 0, 3.2); else p.a += Math.sin(p.t * 1.9 + p.o) * 1.5 * dt; if (p.t > p.vita) { p.fase = "sale"; p.t = 0; p.tx = (Math.random() - 0.5) * 0.5; p.ty = (Math.random() - 0.3) * 0.26; } }
+      else if (p.fase === "sale") { v *= 1.3; gira(p, p.tx, p.ty, 9); if (Math.hypot(p.x - p.tx, p.y - p.ty) < 0.06 || p.t > 1.6) { p.fase = "posa"; p.t = 0; } }
+      else if (p.fase === "posa") { f = 1; v = 0; if (p.t > 0.6) { for (const x of stormo) { if (x.fase === "attesa") x.via = true; x.fase = "parte"; x.t = 0; } cacca = { k: 0, t: 0, passate: 0, via: 0, inviato: 1, x: tre(Math.max(-0.28, Math.min(0.28, p.x))), y: tre(Math.max(-0.08, Math.min(0.14, p.y))) }; annuncia("Pulisci il foglio: tre passate con la mano!", 3000, ""); if (audio) cacca.suono = sporca(audio, sfx); } }
+      else { f = 2; v = 0.9; p.z += dt * 0.15; if (Math.abs(p.x) < 0.5) gira(p, Math.sign(p.x || 1) * 2, 1, 4); if (p.t > 1.6) f = 4; }
+      p.x -= Math.sin(p.a) * v * dt; p.y += Math.cos(p.a) * v * dt; disegno.gruppo.localToWorld(p.p.set(p.x, p.y, p.z + 0.015 * Math.sin(p.t * 5 + p.o))); g.position.copy(p.p); girato(g, disegno.gruppo, p.a); g.visible = f < 4; const ombra = f < 4 && Math.abs(p.x) < 0.42 && Math.abs(p.y) < 0.3; disegno.foglio.ombra(p.i, ombra ? p.x : null, p.y, p.a);
+      let c, a; if (!f) { a = 0.32; if ((p.coo = (p.coo ?? 0) - dt) <= 0 && zitti <= 0) { c = tuba(audio, sfx, 0.7); p.coo = 2.5 + Math.random() * 3; zitti = 0.8; p.inviato = 1; } }
+      if ((p.inviato += dt) > 0.05 || f === 4) { p.inviato = 0; if (a) frulla(audio, sfx, p.i, a); filo.invia({ t: "pic", i: p.i, p: p.p.toArray().map(tre), y: 0, z: tre(p.a), s: ombra ? [tre(p.x), tre(p.y)] : undefined, f, a, c }); } p.via = f === 4;
+    }
+    stormo = stormo.filter((p) => !p.via);
   }
   function viviDispetti(dt, ora, penna, altra, disegna, dopo) {
     const adesso = performance.now(), fermo = !!S?.pausa; corsa?.pausa(fermo);
     viviOccasione(dt);
     // colore impazzito
-    if (S?.attivi?.colore > 0 && parola && !fermo) impazzisci(audio, audio?.destination);
+    if (S?.attivi?.colore > 0 && parola && !fermo) impazzisci(audio, sfx);
     if (S?.attivi?.colore > 0 && parola && !fermo && (ticTinta += dt) > 0.7) { ticTinta = 0; const l = TINTE.map((_, i) => i).filter((i) => i !== tinta && libero(i)); if (l.length) cambiaTinta(l[Math.floor(Math.random() * l.length)]); }
     // buco nel barattolo: un pieno se ne va nei secondi scelti nelle impostazioni
     if (bucato && disegna) { const c = colore; colore = Math.max(0, colore - dt / (S.O.dura_buco || 12)); if (c > 0 && !colore) { fineTratto(); finito(); } }
@@ -822,7 +887,8 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
       if (fuochi.t >= S.O.dura_incendio) { annuncia("Bruciato!", 2000); brucia(); }
     }
     // piccioni: appena uno si posa e sgancia, gli altri se ne vanno
-    if (stormo.length && !fermo) {
+    if (stormo.length && !fermo && piano()) viviVolo(dt);
+    else if (stormo.length && !fermo) {
       zitti -= dt;
       for (const pic of stormo) {
         if (pic.via) continue;
@@ -833,17 +899,18 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
         if (pic.fase === "arriva") { DX.copy(testa).addScaledVector(pic.d, 0.9).y += 0.4; const manca = DX.distanceTo(pic.p); pic.p.addScaledVector(DX.sub(pic.p).normalize(), Math.min(manca, dt * pic.v)); { // vola a zig zag, sempre meno man mano che arriva
             const z = Math.min(1, Math.max(0, (manca - 0.6) / 1.5)) * pic.v; pic.p.x -= pic.d.z * Math.cos(pic.t * 4.2 + pic.o) * z * 0.8 * dt; pic.p.z += pic.d.x * Math.cos(pic.t * 4.2 + pic.o) * z * 0.8 * dt; pic.p.y += Math.sin(pic.t * 5.3 + pic.o * 2) * z * 0.45 * dt; } if (manca < 0.08) { pic.fase = "sale"; pic.t = 0; } }
         else if (pic.fase === "sale") { DX.copy(testa).y += 0.24; pic.p.lerp(DX, 1 - Math.exp(-dt * 5)); if (pic.t > 1) { pic.fase = "posa"; pic.t = 0; } }
-        else if (pic.fase === "posa") { f = 1; g.battito = 0; DX.copy(testa).y += 0.24; pic.p.lerp(DX, 1 - Math.exp(-dt * 16)); if (pic.t > 0.9) { for (const x of stormo) { if (x.fase === "attesa") x.via = true; x.fase = "parte"; x.t = 0; } cacca = { k: 0, t: 0, passate: 0, via: 0, inviato: 1 }; annuncia("Pulisciti: tre passate con la mano!", 3000, ""); if (audio) cacca.suono = sporca(audio, audio.destination); } }
+        else if (pic.fase === "posa") { f = 1; g.battito = 0; DX.copy(testa).y += 0.24; pic.p.lerp(DX, 1 - Math.exp(-dt * 16)); if (pic.t > 0.9) { for (const x of stormo) { if (x.fase === "attesa") x.via = true; x.fase = "parte"; x.t = 0; } cacca = { k: 0, t: 0, passate: 0, via: 0, inviato: 1 }; annuncia("Pulisciti: tre passate con la mano!", 3000, ""); if (audio) cacca.suono = sporca(audio, sfx); } }
         else { f = 2; pic.p.addScaledVector(pic.d, -dt * 1.8).y += dt * 1.1; if (pic.t > 2.5) f = 4; }
         DX.copy(pic.p).sub(DP); if (DX.x * DX.x + DX.z * DX.z > 1e-7 && pic.fase !== "posa") pic.y = Math.atan2(DX.x, DX.z); else if (pic.fase === "posa") pic.y = Math.atan2(pic.d.x, pic.d.z);
-        g.position.copy(pic.p); g.rotation.y = pic.y; g.visible = f < 4; let c, a; if (f === 0) { // in arrivo: le ali si sentono sempre di più, e ogni tanto tuba
-          a = tre(0.75 / (1 + Math.max(0, pic.p.distanceTo(testa) - 0.4) * 0.7)); if ((pic.coo = (pic.coo ?? 0) - dt) <= 0 && zitti <= 0) { c = tuba(audio, audio?.destination, 0.45 + a * 0.6); pic.coo = 2.5 + Math.random() * 3; zitti = 0.8; pic.inviato = 1; }
+        g.position.copy(pic.p); girato(g, null, null, pic.y); g.visible = f < 4; let c, a; if (f === 0) { // in arrivo: le ali si sentono sempre di più, e ogni tanto tuba
+          a = tre(0.75 / (1 + Math.max(0, pic.p.distanceTo(testa) - 0.4) * 0.7)); if ((pic.coo = (pic.coo ?? 0) - dt) <= 0 && zitti <= 0) { c = tuba(audio, sfx, 0.45 + a * 0.6); pic.coo = 2.5 + Math.random() * 3; zitti = 0.8; pic.inviato = 1; }
         }
-        if ((pic.inviato += dt) > 0.06 || f === 4) { pic.inviato = 0; if (a) frulla(audio, audio?.destination, pic.i, a); filo.invia({ t: "pic", i: pic.i, p: pic.p.toArray().map(tre), y: tre(pic.y), f, a, c }); } pic.via = f === 4;
+        if ((pic.inviato += dt) > 0.06 || f === 4) { pic.inviato = 0; if (a) frulla(audio, sfx, pic.i, a); filo.invia({ t: "pic", i: pic.i, p: pic.p.toArray().map(tre), y: tre(pic.y), f, a, c }); } pic.via = f === 4;
       }
       stormo = stormo.filter((p) => !p.via);
     }
-    { // mira: una fila di puntini parte dall'indice e diventa gialla sul bersaglio
+    if (piano()) { if (!fermo) viviFava(penna, adesso); }
+    else { // mira: una fila di puntini parte dall'indice e diventa gialla sul bersaglio
       let preso = null, vista = false; const c = colpoPistola;
       if (bersaglio() && penna && !fermo) {
         if (penna.input.hand) {
@@ -866,24 +933,26 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
       if (g.fase === "torna") { y += Math.PI; g.f += dt * 17; g.s = Math.max(0, g.s - dt * 7); }
       if (g.fase === "tirato") { // resta dov'è e scalcia: ogni volta che la mano si avvicina al corpo, il filo si accorcia
         g.f += dt * 9; const p = penna && (penna.input.hand ? (penna.telaio?.ok ? DY.copy(penna.telaio.C) : null) : penna.raggio.getWorldPosition(DY));
-        if (p) { const q = p.sub(testa).dot(g.dir); g.capo ??= q; if (q > g.capo) g.capo = q; else if (q < g.capo - 0.025) { g.meta -= (g.capo - 0.025 - q) * g.forza; g.capo = q + 0.025; if (g.meta < g.suono - 0.35) { g.suono = g.meta; soffio(audio, audio?.destination, 0.08, 0.2, 900, 1700); vibra(penna, 0.5, 30); } } }
+        if (p) { const q = p.sub(testa).dot(g.dir); g.capo ??= q; if (q > g.capo) g.capo = q; else if (q < g.capo - 0.025) { g.meta -= (g.capo - 0.025 - q) * g.forza; g.capo = q + 0.025; if (g.meta < g.suono - 0.35) { g.suono = g.meta; soffio(audio, sfx, 0.08, 0.2, 900, 1700); vibra(penna, 0.5, 30); } } }
         if (g.meta < 0.12) g.meta = 0; g.s = Math.max(0, g.s + (g.meta - g.s) * (1 - Math.exp(-dt * 10))); if (!g.meta && g.s < 0.03) g.s = 0;
       }
-      const zig = g.fase === "via" ? Math.sin(g.t * 2.1) * Math.min(0.5, g.s * 0.12) : 0, salto = Math.abs(Math.sin(g.f)) * 0.045 * g.k; DX.copy(g.da).addScaledVector(g.dir, g.s); DX.x += -g.dir.z * zig; DX.z += g.dir.x * zig; DX.y += salto; disegno.poni(DX.x, DX.y, DX.z); mosso = true;
-      DP.copy(g.c).add(DX).sub(g.da); const dati = { x: tre(DP.x), z: tre(DP.z), h: tre(g.sotto + salto), l: g.largo, y: tre(y), f: tre(g.f), k: tre(g.k) }; effetti.corri(dati); // DP: centro del disegno adesso
+      const zig = g.fase === "via" ? Math.sin(g.t * 2.1) * Math.min(0.5, g.s * 0.12) : 0, salto = Math.abs(Math.sin(g.f)) * 0.045 * g.k; DX.copy(g.da).addScaledVector(g.dir, g.s); DX.x += -g.dir.z * zig; DX.z += g.dir.x * zig; DX.y += g.q ? Math.min(0.5, g.s * 0.1) + 0.05 * Math.sin(g.t * 3) * g.k : salto;
+      if (g.q) { const fine = g.fase === "via" || g.fase === "lancio" ? g.k : Math.min(1, g.s / 0.6); g.vento = (g.vento ?? 0) + (fine * (g.fase === "tirato" ? 0.45 : 1) - (g.vento ?? 0)) * (1 - Math.exp(-dt * 7)); disegno.foglio.vento(g.vento); QM.setFromEuler(EF.set((-0.4 + 0.15 * Math.sin(g.t * 2.3)) * g.vento, (0.35 * Math.sin(g.t * 1.4)) * g.vento, (0.2 + 0.2 * Math.sin(g.t * 1.8)) * g.vento)).premultiply(g.q); } // il foglio sale, sventola e si inclina
+      disegno.poni(DX.x, DX.y, DX.z, g.q && QM); mosso = true;
+      DP.copy(g.c).add(DX).sub(g.da); const dati = { x: tre(DP.x), z: tre(DP.z), h: tre(g.sotto + salto), l: g.largo, y: tre(y), f: tre(g.f), k: tre(g.k) }; if (!g.q) effetti.corri(dati); // DP: centro del disegno adesso
       // la ragnatela: mano da ragno scossa avanti e indietro
       const nuda = penna?.input.hand, su = g.fase === "via" && penna && (nuda ? penna.viste && penna.telaio?.ok && ragno(penna, g.verso !== 0) : false);
       if (su) {
         const q = DY.copy(penna.telaio.C).sub(testa).dot(g.dir); g.estremo ??= q; g.ultima ||= adesso; const passo = q - g.estremo; if (g.verso >= 0 ? passo > 0 : passo < 0) g.estremo = q;
-        if (g.verso >= 0 ? passo < -0.018 : passo > 0.018) { g.verso = passo < 0 ? -1 : 1; g.estremo = q; g.ultima = adesso; g.scosse++; soffio(audio, audio?.destination, 0.05, 0.15, 1800, 900); } if (adesso - g.ultima > 900) { g.scosse = 0; g.verso = 0; g.estremo = q; g.ultima = adesso; }
+        if (g.verso >= 0 ? passo < -0.018 : passo > 0.018) { g.verso = passo < 0 ? -1 : 1; g.estremo = q; g.ultima = adesso; g.scosse++; soffio(audio, sfx, 0.05, 0.15, 1800, 900); } if (adesso - g.ultima > 900) { g.scosse = 0; g.verso = 0; g.estremo = q; g.ultima = adesso; }
       } else if (g.fase === "via" && g.ultima && adesso - g.ultima > 900) { g.scosse = 0; g.verso = 0; g.estremo = null; g.ultima = 0; }
-      if (g.fase === "via" && (g.scosse >= 4 || (penna && !nuda && penna.input.gamepad?.buttons[1]?.pressed)) && g.t > 0.6) { g.fase = "lancio"; g.t2 = 0; if (audio) thwip(audio, audio.destination, 0.6); }
+      if (g.fase === "via" && (g.scosse >= 4 || (penna && !nuda && penna.input.gamepad?.buttons[1]?.pressed)) && g.t > 0.6) { g.fase = "lancio"; g.t2 = 0; if (audio) thwip(audio, sfx, 0.6); }
       if (g.fase === "lancio" || g.fase === "tirato") {
         g.t2 += dt; const k = Math.min(1, g.t2 / 0.35); if (nuda && penna?.telaio?.ok) DY.copy(penna.telaio.C); else if (penna) penna.raggio.getWorldPosition(DY); effetti.tessi(DY, DP, k, g.raggio * 1.15); if (k === 1 && g.fase === "lancio") { g.fase = "tirato"; g.meta = g.suono = g.s; g.forza = Math.max(1, g.s / 0.4); annuncia("Preso! Ora tiralo a te", 6000, "Preso!"); } // in tutto 40 cm di mano, anche in più strattoni
         if (g.inviato + dt > 0.05) filo.invia({ t: "tela", da: DY.toArray().map(tre), a: DP.toArray().map(tre), k: tre(k), r: tre(g.raggio * 1.15) });
       }
-      if ((g.inviato += dt) > 0.05) { g.inviato = 0; filo.invia({ t: "gambe", d: dati }); }
-      if (g.fase === "via" && g.t > S.O.dura_fuga) { g.fase = "torna"; annuncia("Torna indietro da solo…", 1800); }
+      if ((g.inviato += dt) > 0.05) { g.inviato = 0; filo.invia(g.q ? { t: "vento", k: Math.max(0.03, tre(g.vento)) } : { t: "gambe", d: dati }); }
+      if (g.fase === "via" && g.t > S.O.dura_fuga) { g.fase = "torna"; annuncia(g.q ? "Il vento lo riporta indietro…" : "Torna indietro da solo…", 1800); }
       if ((g.fase === "torna" || g.fase === "tirato") && g.s <= 0) { const preso = g.fase === "tirato"; if (preso) annuncia("Recuperato!", 1500); fineFuga(); occasioneDito("fuga", preso); }
     }
     // la popò: cola, poi svanisce da sola o si pulisce passando la mano davanti agli occhi
@@ -891,15 +960,15 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
       cacca.t += dt; cacca.k = Math.min(1, cacca.t / 1.6); IQ.copy(testaQ).invert();
       for (const m of mani) {
         const q = m.input && (m.input.hand ? punto(m, "middle-finger-phalanx-proximal", DP) : m.raggio.getWorldPosition(DP)); if (!q) { passate.delete(m); continue; }
-        q.sub(testa).applyQuaternion(IQ); const davanti = q.z < -0.06 && q.z > -0.5 && Math.abs(q.x) < 0.34 && Math.abs(q.y) < 0.24, p = passate.get(m);
+        q.sub(testa).applyQuaternion(IQ); const davanti = piano() ? q.z < -0.06 && q.z > -0.9 && Math.abs(q.x) < 0.5 && Math.abs(q.y) < 0.45 : q.z < -0.06 && q.z > -0.5 && Math.abs(q.x) < 0.34 && Math.abs(q.y) < 0.24, p = passate.get(m);
         // una passata = almeno 20 cm nello stesso verso; per la successiva si torna indietro o si toglie la mano
         if (!davanti) { passate.delete(m); continue; } if (!p || attivo) { passate.set(m, { x: q.x, da: q.x, verso: 0, fatta: false }); continue; }
         const dx = q.x - p.x; p.x = q.x; if (Math.abs(dx) > 0.001 && Math.sign(dx) !== p.verso) { p.torna = (p.torna || 0) + Math.abs(dx); if (!p.verso || p.torna > 0.03) { p.verso = Math.sign(dx); p.da = q.x; p.fatta = false; p.torna = 0; } } else p.torna = 0;
-        if (!p.fatta && Math.abs(q.x - p.da) > 0.2) { p.fatta = true; cacca.passate++; suono(300, 700, 0.12, 0.15); }
+        if (!p.fatta && Math.abs(q.x - p.da) > 0.2) { p.fatta = true; cacca.passate++; suono(300, 700, 0.12, 0.15, sfx); }
       }
-      cacca.via += (cacca.passate / 3 - cacca.via) * (1 - Math.exp(-dt * 9)); if (cacca.passate >= 3 && cacca.via > 0.97) cacca.via = 1; const dura = S.O.dura_piccione, a = Math.max(0, Math.min(1 - cacca.via, (dura - cacca.t) / 0.8)); effetti.sporco.k = cacca.k; effetti.sporco.a = Math.min(1, a);
-      if ((cacca.inviato += dt) > 0.08 || a <= 0) { cacca.inviato = 0; filo.invia({ t: "cacca", k: a > 0 ? tre(cacca.k) : 0, a: tre(effetti.sporco.a) }); }
-      if (a <= 0) { effetti.sporco.k = 0; cacca.suono?.ferma(); cacca = null; finitoDispetto("piccione"); occasioneDito("piccione", false); }
+      cacca.via += (cacca.passate / 3 - cacca.via) * (1 - Math.exp(-dt * 9)); if (cacca.passate >= 3 && cacca.via > 0.97) cacca.via = 1; const dura = S.O.dura_piccione, a = Math.max(0, Math.min(1 - cacca.via, (dura - cacca.t) / 0.8)); if (cacca.x != null) disegno.foglio.guano(cacca.k, Math.min(1, a), cacca.x, cacca.y); else { effetti.sporco.k = cacca.k; effetti.sporco.a = Math.min(1, a); }
+      if ((cacca.inviato += dt) > 0.08 || a <= 0) { cacca.inviato = 0; filo.invia({ t: "cacca", k: a > 0 ? tre(cacca.k) : 0, a: tre(Math.min(1, a)), x: cacca.x, y: cacca.y }); }
+      if (a <= 0) { effetti.sporco.k = 0; disegno.foglio.guano(0); cacca.suono?.ferma(); cacca = null; finitoDispetto("piccione"); occasioneDito("piccione", false); }
     }
     // entrambi i pollici in su = indovinata, in giù = passa: vanno tenuti mezzo secondo
     const pp = penna?.input.hand && altra?.input.hand && puoDisegnare() && S.O.pollici && !attivo ? [pollice(penna), pollice(altra)] : [0, 0], v = pp[0] === pp[1] ? pp[0] : 0;
@@ -922,10 +991,10 @@ const via = (piatto) => () => { if (performance.now() - fatto < 1500) return; sc
     const c = e.target.closest("button")?.dataset.c;
     if (c === "codice") { filo.chiudi(); render.setAnimationLoop(null); app.onclick = null; return chiediCodice("visore"); }
     if (c === "vr") try {
-      try { audio ??= new AudioContext(); audio.resume(); musica ??= new Musica(() => audio); } catch {}
+      try { audio ??= new AudioContext(); if (!sfx) { sfx = audio.createGain(); sfx.connect(audio.destination); seguiSuoni(); } audio.resume(); musica ??= new Musica(() => audio); } catch {}
       const s = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
       s.addEventListener("end", () => { fineTratto(); gesto = null; pagina(); inVR = false; seguiMusica(); }); await render.xr.setSession(s); posa = true; inVR = true; seguiMusica();
-      s.addEventListener("visibilitychange", () => { musica?.pausa(s.visibilityState === "hidden"); if (s.visibilityState === "hidden") corsa?.pausa(true); if (s.visibilityState === "visible") posa = true; }); render.xr.getReferenceSpace()?.addEventListener("reset", () => { posa = true; });
+      s.addEventListener("visibilitychange", () => { musica?.pausa(s.visibilityState === "hidden"); if (s.visibilityState === "hidden") corsa?.pausa(true); if (s.visibilityState === "visible") posa = true; }); render.xr.getReferenceSpace()?.addEventListener("reset", () => { posa = posaF = true; });
     } catch (err) { app.querySelector("p").textContent = "Non riesco ad aprire la VR: " + err.message; }
   };
   pagina();

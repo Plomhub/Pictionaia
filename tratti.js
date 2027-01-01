@@ -1,5 +1,6 @@
 // I tratti disegnati nell'aria: pennellate 3D ricostruite dai punti. Usato sia dal visore sia dalla TV.
 import * as THREE from "./three.min.js";
+import { Pastello, Foglio, LISCIO, TEMPO } from "./foglio.js";
 
 const CAL = 5, PASSO = 0.005, MAX_TAGLI = 5;
 export const MAX_PUNTI = 300;
@@ -18,7 +19,7 @@ const setoloso = (s, L) => {
     .replace("#include <opaque_fragment>", "float buioS = 1.0 - smoothstep(0.004, 0.03, max(diffuse.r, max(diffuse.g, diffuse.b))); outgoingLight += buioS * vec3(0.10, 0.085, 0.145) * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 1.6);\n#include <opaque_fragment>");
 };
 // tre versioni dello stesso colore: "" setoloso, "passa" mentre viene lisciato, "liscio" a lavoro finito
-const LISCIO = { value: 0 }, QUANTO = { "": { value: 0 }, passa: LISCIO, liscio: { value: 1 } };
+const QUANTO = { "": { value: 0 }, passa: LISCIO, liscio: { value: 1 } };
 const materiale = (c, tipo = "") => {
   const k = c + tipo; if (!materiali.has(k)) { const m = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.36), vertexColors: true }); m.onBeforeCompile = (s) => { setoloso(s, QUANTO[tipo]); if (tipo === "passa") scivola(s); }; m.customProgramCacheKey = () => tipo === "passa" ? "setole-passa" : "setole"; materiali.set(k, m); }
   return materiali.get(k);
@@ -149,12 +150,13 @@ export class Tratto {
   vicino(v, dist) { const d = (dist + this.w) ** 2; return this.punti.some((p) => p.distanceToSquared(v) < d); }
   dati() { return { t: "s", id: this.id, g: this.g, c: this.c, w: this.w, k: (this.segue ? 1 : 0) | (this.prosegue ? 2 : 0) | (this.liscio ? 4 : 0), v: Math.round(this.ritmo[0] * 1e4) / 1e4, o: Math.round(this.inizio * 1e3) / 1e3, p: this.punti.flatMap((p) => mm(p)) }; }
 }
+export const creaTratto = (d) => d.f ? new Pastello(d) : new Tratto(d); // sul foglio i tratti sono pastelli
 const cubo = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
 // Riempie i solchi tra le passate vicine dello stesso colore: dove due passate si toccano la superficie si gonfia un po' e cambia direzione con dolcezza, come se fossero fuse.
 // È un lavoro a pezzetti (yield dopo ogni anello), così il visore non si blocca
 const unito = (a, b) => a.prosegue && b.segue && a.punti.at(-1).distanceToSquared(b.punti[0]) < 1e-7; // b è la continuazione di a
 export function* stendi(tutti) {
-  const lisci = [...tutti].filter((t) => t.liscio && t.punti.length), fare = lisci.filter((t) => !t.steso), PUNTO = []; let timbro = 0;
+  const lisci = [...tutti].filter((t) => t.liscio && !t.piano && t.punti.length), fare = lisci.filter((t) => !t.steso), PUNTO = []; let timbro = 0;
   for (const t of fare) { if (t.passa === 1) t.prepara(); else t.aggiorna(); yield; }
   for (const t of fare) {
     const volta = t.volta, L = t.lati, pos = t.pos, nor = t.nor, A = t.asse, anelli = A.length / 5;
@@ -193,7 +195,7 @@ export const mm = (p) => [Math.round(p.x * 1e4), Math.round(p.y * 1e4), Math.rou
 
 const SU = new THREE.Vector3(0, 1, 0), GIU = { value: new THREE.Vector3(0, -1, 0) }, Q1 = new THREE.Quaternion(); // GIU: dov'è il basso della stanza visto dal disegno, che può essere inclinato
 // il colore che si scioglie: lo fa la scheda grafica, spostando in basso i punti dei tratti
-const TEMPO = { value: 0 }, sciolti = new Map();
+const sciolti = new Map();
 function sciolto(c, w) {
   const k = c + w; if (sciolti.has(k)) return sciolti.get(k);
   const m = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(0.3), transparent: true }), W = { value: w };
@@ -211,7 +213,7 @@ function sciolto(c, w) {
 const GOCCE = 90;
 
 export class Disegno {
-  constructor(scena) { this.gruppo = new THREE.Group(); scena.add(this.gruppo); this.tratti = new Map(); this.schegge = []; this.colate = []; this.eta = 0;
+  constructor(scena) { this.gruppo = new THREE.Group(); scena.add(this.gruppo); this.tratti = new Map(); this.schegge = []; this.colate = []; this.eta = 0; this.foglio = new Foglio(this.gruppo); this.foglio.attrezza(scena);
     // un granello invisibile tiene pronto l'effetto, così la prima volta non scatta
     const seme = new THREE.Mesh(new THREE.TetrahedronGeometry(0.0005), sciolto("#ffffff", 0)); seme.position.y = -0.5; seme.frustumCulled = false; scena.add(seme);
     { const g = new THREE.TetrahedronGeometry(0.0005), a = g.attributes; g.setAttribute("color", a.position); g.setAttribute("posL", a.position); g.setAttribute("norL", a.normal); const x = new THREE.Mesh(g, materiale("#ffffff", "passa")); x.position.y = -0.5; x.frustumCulled = false; scena.add(x); } this.lisciata = -1; this.lavoro = null;
@@ -229,7 +231,7 @@ export class Disegno {
   // acqua gettata da un punto della stanza: gli schizzi volano sul disegno, che si scioglie in circa un secondo
   sciogli(da) {
     this.finisciColata(); const box = this.ingombro(new THREE.Box3()), c = box.getCenter(new THREE.Vector3()), g = box.getSize(new THREE.Vector3());
-    for (const t of this.tratti.values()) { t.aggiorna(); t.arriva(); t.mesh.material = sciolto(t.c, t.w); this.colate.push(t); } this.tratti.clear(); this.lavoro = null; this.eta = -0.22; TEMPO.value = 0;
+    for (const t of this.tratti.values()) { t.aggiorna(); t.arriva(); t.mesh.material = t.piano ? t.sciogli() : sciolto(t.c, t.w); this.colate.push(t); } this.tratti.clear(); this.foglio.nuovo(); this.lavoro = null; this.eta = -0.22; TEMPO.value = 0;
     this.lancia(da, c, g);
   }
   // solo gli schizzi: serve anche per spegnere un incendio senza cancellare
@@ -253,7 +255,7 @@ export class Disegno {
   metti(t) { this.togli(t.id); this.tratti.set(t.id, t); this.gruppo.add(t.mesh); return t; }
   lega(t) { let u = null; for (const x of this.tratti.values()) if (x !== t && x.g === t.g) u = x; u?.unisci(t); } // se è la continuazione di un altro tratto, li salda
   togli(id) { const t = this.tratti.get(id); if (!t) return; this.gruppo.remove(t.mesh); t.geo.dispose(); t.volta++; this.tratti.delete(id); return t; }
-  vuota() { for (const id of [...this.tratti.keys()]) this.togli(id); this.poni(0, 0, 0, Q1.identity()); }
+  vuota() { for (const id of [...this.tratti.keys()]) this.togli(id); this.foglio.nuovo(); this.poni(0, 0, 0, Q1.identity()); }
   // i tratti restano nelle loro coordinate: per girare il disegno si gira il gruppo che li contiene
   poni(x, y, z, q) { this.gruppo.position.set(x, y, z); if (q) this.gruppo.quaternion.copy(q); this.livella(); }
   livella() { this.gruppo.updateMatrixWorld(true); GIU.value.set(0, -1, 0).applyQuaternion(Q1.copy(this.gruppo.quaternion).invert()); }
@@ -261,7 +263,7 @@ export class Disegno {
   ruota(centro, dq) { const g = this.gruppo; g.position.sub(centro).applyQuaternion(dq).add(centro); g.quaternion.premultiply(dq).normalize(); this.livella(); }
   gira(centro, a) { this.ruota(centro, new THREE.Quaternion().setFromAxisAngle(SU, a)); }
   aggiorna(dt = 0) {
-    for (const t of this.tratti.values()) t.aggiorna(); this.passata(dt);
+    for (const t of this.tratti.values()) t.aggiorna(); this.passata(dt); this.foglio.aggiorna(dt);
     if (this.acqua.visible) {
       this.eta += dt; TEMPO.value = Math.min(1, Math.max(0, this.eta)); const svanisce = 1 - Math.max(0, this.eta) ** 2, m = this.mq ??= new THREE.Matrix4(), q = this.qq ??= new THREE.Quaternion(), sc = this.sc ??= new THREE.Vector3(), dir = this.di ??= new THREE.Vector3();
       this.gocce.forEach((d, i) => { d.urto -= dt; if (d.urto < 0) { d.urto = 9; d.v.multiplyScalar(0.12).add(dir.randomDirection().multiplyScalar(1.1)); d.r *= 0.75; } d.v.y -= 4 * dt; d.p.addScaledVector(d.v, dt); const terra = d.p.y < 0.012; if (terra) { d.p.y = 0.01; d.v.set(0, 0, 0); }
@@ -279,13 +281,13 @@ export class Disegno {
     if (m.t === "clr") this.vuota();
     else if (m.t === "u") this.togli(m.id);
     else {
-      const t = m.t === "s" ? this.metti(new Tratto(m)) : this.tratti.get(m.id);
+      const t = m.t === "s" ? this.metti(creaTratto(m)) : this.tratti.get(m.id);
       if (t) for (let i = 0; i + 2 < m.p.length; i += 3) t.aggiungi(m.p[i] / 1e4, m.p[i + 1] / 1e4, m.p[i + 2] / 1e4); if (t && m.t === "s") this.lega(t);
     }
   }
   // quanto spazio occupa nella stanza, inclinazione compresa
-  ingombro(box) { box.makeEmpty(); const v = new THREE.Vector3(), M = this.gruppo.matrixWorld; for (const t of this.tratti.values()) for (const p of t.punti) box.expandByPoint(v.copy(p).applyMatrix4(M)); return box; }
-  scatola(box) { box.makeEmpty(); for (const t of this.tratti.values()) for (const p of t.punti) box.expandByPoint(p); return box; }
+  ingombro(box) { box.makeEmpty(); const v = new THREE.Vector3(), M = this.gruppo.matrixWorld; if (this.foglio.visibile) return this.foglio.scatola(box).applyMatrix4(M); for (const t of this.tratti.values()) for (const p of t.punti) box.expandByPoint(v.copy(p).applyMatrix4(M)); return box; }
+  scatola(box) { box.makeEmpty(); if (this.foglio.visibile) return this.foglio.scatola(box); for (const t of this.tratti.values()) for (const p of t.punti) box.expandByPoint(p); return box; }
 }
 
 export function stanza(scena) {

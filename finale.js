@@ -1,6 +1,7 @@
 // Il gran finale sulla TV: suspense, vincitori, fuochi d'artificio, piccioni sugli ultimi, premi speciali e galleria dei disegni.
 import * as THREE from "./three.min.js";
-import { Tratto, stendi } from "./tratti.js";
+import { creaTratto, stendi } from "./tratti.js";
+import { Foglio, copiaBuchi } from "./foglio.js";
 import { creaPiccione } from "./effetti.js";
 import { COLORI, conArticolo } from "./squadre.js";
 import { ICONE } from "./opzioni.js";
@@ -170,7 +171,8 @@ export class Finale {
   // --- galleria
   apriGalleria() {
     this.quadriVivi = this.dati.galleria.filter((g) => g.tratti?.length).map((g) => {
-      const gr = new THREE.Group(), dentro = new THREE.Group(), box = new THREE.Box3(), tt = g.tratti.map((d) => { const t = new Tratto(d); for (let i = 0; i + 2 < d.p.length; i += 3) t.aggiungi(d.p[i] / 1e4, d.p[i + 1] / 1e4, d.p[i + 2] / 1e4); t.aggiorna(); for (const p of t.punti) box.expandByPoint(p); dentro.add(t.mesh); return { t, n: t.geo.drawRange.count }; });
+      const gr = new THREE.Group(), dentro = new THREE.Group(), box = new THREE.Box3(), tt = g.tratti.map((d) => { const t = creaTratto(d); for (let i = 0; i + 2 < d.p.length; i += 3) t.aggiungi(d.p[i] / 1e4, d.p[i + 1] / 1e4, d.p[i + 2] / 1e4); t.aggiorna(); for (const p of t.punti) box.expandByPoint(p); dentro.add(t.mesh); return { t, n: t.geo.drawRange.count }; });
+      if (g.foglio) { const b = copiaBuchi(g.foglio), f = new Foglio(dentro, b); f.mostra(true); f.scatola(box); for (const { t } of tt) t.vesti?.(b); } // il disegno su carta si porta dietro il suo foglio, con i buchi
       const c = box.getCenter(new THREE.Vector3()), R = Math.max(0.05, box.getSize(new THREE.Vector3()).length() / 2); dentro.position.copy(c).negate(); const giro = new THREE.Group(); giro.rotation.y = -(g.base || 0); giro.add(dentro); gr.add(giro); gr.scale.setScalar(1.95 / R); this.quadri.add(gr); return { g, gr, tt, tot: tt.reduce((a, x) => a + x.n, 0), giro, lavoro: stendi(tt.map((x) => x.t)) };
     });
     if (!this.quadriVivi.length) { this.ritmo = 0.4; this.div.dataset.atto = "festa"; this.mezzo(""); this.poi(this.t + 14, () => { this.cannonata(); this.pioggia = 6; this.poi(this.t + 14, () => this.apriGalleria()); }); return; }

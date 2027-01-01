@@ -1,19 +1,22 @@
 // Dispetti e impostazioni: valori di partenza, limiti e testi. Usato da TV, telefoni e visore.
 // va tenuta uguale al numero ?v= in index.html: serve ad accorgersi se un dispositivo ha ancora la pagina vecchia
-export const VERSIONE = 45;
+export const VERSIONE = 46;
 // i colori della tavolozza: lo 0 è il bianco, che non si può né rubare né spegnere
 export const TINTE = ["#ffffff", "#ffd23f", "#ff8c42", "#f0413e", "#ff7ec8", "#a66bff", "#3f7cff", "#4fd8ff", "#3fce6a", "#9a6238", "#ffc9a0", "#0d0a14", "#9a9fab"];
 export const ORDINE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 11]; // come stanno nella tavolozza: sette sopra e sei sotto
 export const acceso = (O, i) => !i || !!((O?.colori ?? 8191) >> i & 1); // quali colori sono attivi, un bit ciascuno
+// il colore che resta quando si rubano gli altri: nell'aria il bianco; sul foglio, dove il bianco non si vede, il nero
+export const restante = (S) => S?.foglio ? 11 : 0;
+// "foglio": la descrizione quando si disegna sul foglio
 export const DISPETTI = [
   { id: "colore", nome: "Colore impazzito", cosa: "Il colore cambia da solo", costo: 1, durata: 10 },
   { id: "buco", nome: "Buco nel barattolo", cosa: "Il colore cola via finché non lo tappa", costo: 1, durata: 12, voce: "Durata svuotamento" },
   { id: "furto", nome: "Furto di colori", cosa: "Sparisce metà dei colori", costo: 1 },
-  { id: "piccione", nome: "Piccioni", cosa: "Arrivano in volo: uno sgancia", costo: 2, durata: 8 },
-  { id: "incendio", nome: "Incendio", cosa: "Il disegno prende fuoco", costo: 3, durata: 10 },
-  { id: "fuga", nome: "Fuga del disegno", cosa: "Gli spuntano le gambe e scappa", costo: 3, durata: 10 },
-  { id: "furtotutto", nome: "Furto totale", cosa: "Resta solo il bianco", costo: 3 },
-  { id: "fulmine", nome: "Fulmine", cosa: "Addio tavolozza, resta il bianco", costo: 4 }
+  { id: "piccione", nome: "Piccioni", cosa: "Arrivano in volo: uno sgancia", foglio: "Volano sul foglio: uno sgancia", costo: 2, durata: 8 },
+  { id: "incendio", nome: "Incendio", cosa: "Il disegno prende fuoco", foglio: "Il foglio prende fuoco", costo: 3, durata: 10 },
+  { id: "fuga", nome: "Fuga del disegno", cosa: "Gli spuntano le gambe e scappa", foglio: "Il vento si porta via il foglio", costo: 3, durata: 10 },
+  { id: "furtotutto", nome: "Furto totale", cosa: "Resta solo il bianco", foglio: "Resta solo il nero", costo: 3 },
+  { id: "fulmine", nome: "Fulmine", cosa: "Addio tavolozza, resta il bianco", foglio: "Addio tavolozza, resta il nero", costo: 4 }
 ];
 const num = (k, nome, base, min, max, passo = 1, unita = "") => ({ k, nome, base, tipo: "num", min, max, passo, unita });
 const si = (k, nome, base) => ({ k, nome, base, tipo: "si" });
