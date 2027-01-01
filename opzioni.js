@@ -1,19 +1,22 @@
 // Dispetti e impostazioni: valori di partenza, limiti e testi. Usato da TV, telefoni e visore.
 // va tenuta uguale al numero ?v= in index.html: serve ad accorgersi se un dispositivo ha ancora la pagina vecchia
-export const VERSIONE = 45;
+export const VERSIONE = 46;
 // i colori della tavolozza: lo 0 è il bianco, che non si può né rubare né spegnere
 export const TINTE = ["#ffffff", "#ffd23f", "#ff8c42", "#f0413e", "#ff7ec8", "#a66bff", "#3f7cff", "#4fd8ff", "#3fce6a", "#9a6238", "#ffc9a0", "#0d0a14", "#9a9fab"];
 export const ORDINE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 11]; // come stanno nella tavolozza: sette sopra e sei sotto
 export const acceso = (O, i) => !i || !!((O?.colori ?? 8191) >> i & 1); // quali colori sono attivi, un bit ciascuno
+// il colore che resta quando si rubano gli altri: nell'aria il bianco; sul foglio, dove il bianco non si vede, il nero
+export const restante = (S) => S?.foglio ? 11 : 0;
+// "foglio": la descrizione quando si disegna sul foglio
 export const DISPETTI = [
   { id: "colore", nome: "Colore impazzito", cosa: "Il colore cambia da solo", costo: 1, durata: 10 },
   { id: "buco", nome: "Buco nel barattolo", cosa: "Il colore cola via finché non lo tappa", costo: 1, durata: 12, voce: "Durata svuotamento" },
   { id: "furto", nome: "Furto di colori", cosa: "Sparisce metà dei colori", costo: 1 },
-  { id: "piccione", nome: "Piccioni", cosa: "Arrivano in volo: uno sgancia", costo: 2, durata: 8 },
-  { id: "incendio", nome: "Incendio", cosa: "Il disegno prende fuoco", costo: 3, durata: 10 },
-  { id: "fuga", nome: "Fuga del disegno", cosa: "Gli spuntano le gambe e scappa", costo: 3, durata: 10 },
-  { id: "furtotutto", nome: "Furto totale", cosa: "Resta solo il bianco", costo: 3 },
-  { id: "fulmine", nome: "Fulmine", cosa: "Addio tavolozza, resta il bianco", costo: 4 }
+  { id: "piccione", nome: "Piccioni", cosa: "Arrivano in volo: uno sgancia", foglio: "Volano sul foglio: uno sgancia", costo: 2, durata: 8 },
+  { id: "incendio", nome: "Incendio", cosa: "Il disegno prende fuoco", foglio: "Il foglio prende fuoco", costo: 3, durata: 10 },
+  { id: "fuga", nome: "Fuga del disegno", cosa: "Gli spuntano le gambe e scappa", foglio: "Il vento si porta via il foglio", costo: 3, durata: 10 },
+  { id: "furtotutto", nome: "Furto totale", cosa: "Resta solo il bianco", foglio: "Resta solo il nero", costo: 3 },
+  { id: "fulmine", nome: "Fulmine", cosa: "Addio tavolozza, resta il bianco", foglio: "Addio tavolozza, resta il nero", costo: 4 }
 ];
 const num = (k, nome, base, min, max, passo = 1, unita = "") => ({ k, nome, base, tipo: "num", min, max, passo, unita });
 const si = (k, nome, base) => ({ k, nome, base, tipo: "si" });
@@ -23,6 +26,7 @@ const PROPRIE = { incendio: [num("fuochi_incendio", "Quanti fuochi", 3, 1, 5), s
 export const SEZIONI = [
   { titolo: "Partita", voci: [
     { k: "n", nome: "Squadre", base: 2, tipo: "scelta", valori: [2, 3, 4], fisso: true },
+    { k: "foglio", nome: "Come si disegna", base: 0, tipo: "scelta", valori: [[0, "In 3D"], [1, "Su foglio"], [2, "Sceglie chi disegna"]] },
     { k: "parole", nome: "Parole per turno", base: 3, tipo: "scelta", valori: [1, 2, 3, 4, 5, [0, "A tempo"]] },
     num("durata", "Secondi per parola", 60, 20, 300, 10, "s"),
     num("turni", "Turni per squadra", 2, 1, 10),
@@ -47,11 +51,12 @@ export const SEZIONI = [
     num("ditoTempo", "Quanto va tenuto alzato il dito", 2.5, 0.5, 6, 0.5, "s"),
     si("ditoPicc", "Piccioni sui telefoni", 1), num("ditoQuanti", "Quanti piccioni", 4, 1, 10), num("ditoSecondi", "Secondi per schiacciare i piccioni", 6, 2, 20, 1, "s"),
     si("ditoMani", "Mani che rubano la moneta", 1), num("ditoQuante", "Quante mani", 4, 1, 8), num("ditoSecondiM", "Secondi per fermare le mani", 6, 2, 20, 1, "s") ] },
-  { titolo: "Musica", voci: [
+  { titolo: "Musica e suoni", voci: [
     { k: "musicaInizio", nome: "Nella schermata iniziale", base: 1, tipo: "scelta", valori: BRANO },
     { k: "musicaScelta", nome: "Nei cambi di turno, fino alla prima parola", base: 2, tipo: "scelta", valori: BRANO },
     num("musicaVolume", "Volume della musica", 5, 0, 10),
-    si("musicaVisore", "Musica anche nel visore", 1) ] },
+    si("musicaVisore", "Musica anche nel visore", 1),
+    si("effettiVisore", "Effetti audio anche nel visore", 1) ] },
   { titolo: "Altro", voci: [si("aiuti", "Suggerimenti per chi disegna", 1), si("figura", "In TV si vede la testa di chi disegna", 0), num("pizzico", "Distanza delle dita per disegnare", 8, 5, 20, 1, "mm"), num("zonaCorpo", "Distanza minima dal corpo", 25, 0, 45, 5, "cm"), num("zonaTav", "Distanza minima dalla tavolozza", 7, 0, 20, 1, "cm"), si("cancella", "Bottone «Cancella tutto» nella tavolozza", 1), si("pollici", "Pollici su e giù per «Indovinata» e «Passa»", 1), si("tieniParola", "Tenere premuto per scegliere la parola", 1), si("oscilla", "In TV la vista gira intorno al disegno", 1), num("volume", "Volume dei suoni in TV", 5, 0, 10)] }
 ];
 const VOCI = [...SEZIONI.flatMap((s) => s.voci), si("mezzanotte", "", 1)]; // l'ultima ha il suo posto a parte, nella sezione Capodanno
